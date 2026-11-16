@@ -6,133 +6,122 @@
     <title>Nova Guia</title>
     <style>
         :root {
-            --bg-overlay: rgba(18, 6, 10, 0.75);
-            --tile-bg: rgba(36, 12, 19, 0.65);
-            --tile-hover: rgba(58, 20, 31, 0.85);
-            --tile-border: rgba(255, 255, 255, 0.1);
-            --text-main: #ffffff;
-            --text-sub: #cbd5e1;
-            --accent: #ff5500;
-            --search-bg: rgba(20, 7, 11, 0.85);
+            --bg-gradient: radial-gradient(circle at 50% 20%, #2e0d16 0%, #15060a 60%, #0d0306 100%);
+            --card-bg: rgba(45, 14, 23, 0.45);
+            --card-hover: rgba(65, 20, 33, 0.75);
+            --card-border: rgba(255, 85, 0, 0.15);
+            --card-border-hover: rgba(255, 85, 0, 0.45);
+            --text-main: #f8fafc;
+            --text-sub: #a18a91;
+            --accent-orange: #ff5500;
         }
 
         * {
             box-sizing: border-box;
             margin: 0;
             padding: 0;
-            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
         }
 
         body {
-            background-color: #17070c;
-            /* Fundo online com fallback para gradiente vinho escuro autêntico do Brave */
-            background-image: 
-                linear-gradient(var(--bg-overlay), var(--bg-overlay)),
-                url('https://images.unsplash.com/photo-1507525428034-b723cf961d3e?auto=format&fit=crop&w=1920&q=80');
-            background-size: cover;
-            background-position: center;
-            background-repeat: no-repeat;
-            background-attachment: fixed;
+            background: var(--bg-gradient);
+            background-color: #0f0407;
             color: var(--text-main);
             min-height: 100vh;
             display: flex;
             flex-direction: column;
-            justify-content: space-between;
-            padding: 30px;
+            align-items: center;
+            justify-content: center;
+            padding: 30px 20px;
             user-select: none;
-            transition: background-image 0.5s ease-in-out;
         }
 
-        /* Barra de Estatísticas do Brave (Escudos) */
-        .stats-bar {
+        .container {
+            width: 100%;
+            max-width: 820px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 28px;
+        }
+
+        /* Indicadores de Privacidade no Topo */
+        .stats-badge {
             display: flex;
             align-items: center;
             gap: 24px;
-            background: rgba(26, 8, 13, 0.65);
+            background: rgba(25, 7, 12, 0.6);
+            border: 1px solid var(--card-border);
+            padding: 10px 24px;
+            border-radius: 24px;
             backdrop-filter: blur(12px);
-            border: 1px solid rgba(255, 255, 255, 0.08);
-            border-radius: 14px;
-            padding: 10px 20px;
-            width: fit-content;
         }
 
         .stat-item {
             display: flex;
             flex-direction: column;
+            align-items: center;
         }
 
-        .stat-value {
+        .stat-val {
             font-size: 18px;
             font-weight: 700;
-            color: #ff8c42;
+            color: var(--accent-orange);
         }
 
-        .stat-label {
+        .stat-lbl {
             font-size: 11px;
             color: var(--text-sub);
-            letter-spacing: 0.3px;
-        }
-
-        .container {
-            width: 100%;
-            max-width: 760px;
-            margin: 0 auto;
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            gap: 32px;
         }
 
         /* Relógio e Data */
-        .time-widget {
+        .clock-widget {
             text-align: center;
-            text-shadow: 0 4px 14px rgba(0, 0, 0, 0.6);
         }
 
-        .clock {
+        .clock-time {
             font-size: 64px;
-            font-weight: 300;
-            letter-spacing: -1px;
+            font-weight: 200;
+            letter-spacing: -1.5px;
             color: #ffffff;
+            text-shadow: 0 4px 20px rgba(0, 0, 0, 0.6);
         }
 
-        .date {
-            font-size: 15px;
+        .clock-date {
+            font-size: 14px;
             color: var(--text-sub);
-            margin-top: 4px;
+            margin-top: 2px;
             text-transform: capitalize;
-            font-weight: 400;
         }
 
-        /* Barra de Busca Omnibox */
-        .search-container {
+        /* Barra de Busca estilo Brave Omnibox */
+        .search-wrapper {
             width: 100%;
+            max-width: 640px;
         }
 
         .search-box {
             display: flex;
             align-items: center;
             width: 100%;
-            background-color: var(--search-bg);
-            backdrop-filter: blur(16px);
-            border: 1px solid rgba(255, 85, 0, 0.3);
-            border-radius: 30px;
+            background: rgba(22, 6, 11, 0.85);
+            border: 1.5px solid rgba(255, 85, 0, 0.35);
+            border-radius: 28px;
             padding: 12px 22px;
-            transition: all 0.22s ease;
+            transition: all 0.2s ease;
             box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
         }
 
         .search-box:focus-within {
-            border-color: var(--accent);
-            background-color: rgba(28, 9, 15, 0.95);
-            box-shadow: 0 10px 28px rgba(0, 0, 0, 0.5), 0 0 0 2px rgba(255, 85, 0, 0.35);
+            border-color: var(--accent-orange);
+            background: rgba(28, 8, 14, 0.95);
+            box-shadow: 0 0 0 3px rgba(255, 85, 0, 0.25), 0 10px 30px rgba(0, 0, 0, 0.5);
         }
 
         .search-icon {
+            margin-right: 14px;
             display: flex;
             align-items: center;
-            margin-right: 14px;
-            font-size: 17px;
         }
 
         .search-input {
@@ -145,10 +134,10 @@
         }
 
         .search-input::placeholder {
-            color: #94a3b8;
+            color: #8c767e;
         }
 
-        /* Grade de Atalhos com Favicons Reais da Internet */
+        /* Grid de Atalhos com Ícones SVGs Nativos Perfeitos */
         .shortcuts-grid {
             display: grid;
             grid-template-columns: repeat(4, 1fr);
@@ -156,12 +145,11 @@
             width: 100%;
         }
 
-        .tile {
-            background: var(--tile-bg);
-            backdrop-filter: blur(10px);
-            border: 1px solid var(--tile-border);
+        .shortcut-card {
+            background: var(--card-bg);
+            border: 1px solid var(--card-border);
             border-radius: 16px;
-            padding: 16px 12px;
+            padding: 16px 10px;
             display: flex;
             flex-direction: column;
             align-items: center;
@@ -169,162 +157,170 @@
             text-decoration: none;
             color: var(--text-main);
             transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+            backdrop-filter: blur(8px);
         }
 
-        .tile:hover {
-            background: var(--tile-hover);
+        .shortcut-card:hover {
+            background: var(--card-hover);
+            border-color: var(--card-border-hover);
             transform: translateY(-3px);
-            border-color: rgba(255, 85, 0, 0.4);
-            box-shadow: 0 8px 20px rgba(0, 0, 0, 0.4);
+            box-shadow: 0 8px 20px rgba(0, 0, 0, 0.35);
         }
 
-        .tile-icon-wrapper {
+        .icon-circle {
             width: 48px;
             height: 48px;
             border-radius: 12px;
-            background: rgba(255, 255, 255, 0.08);
             display: flex;
             align-items: center;
             justify-content: center;
-            box-shadow: 0 4px 8px rgba(0, 0, 0, 0.25);
+            transition: transform 0.2s ease;
         }
 
-        .tile-icon-img {
-            width: 28px;
-            height: 28px;
-            border-radius: 6px;
-            object-fit: contain;
+        .shortcut-card:hover .icon-circle {
+            transform: scale(1.08);
         }
 
-        .tile-name {
-            font-size: 13px;
-            font-weight: 500;
-            color: var(--text-main);
-            max-width: 110px;
-            text-align: center;
-            white-space: nowrap;
-            overflow: hidden;
-            text-overflow: ellipsis;
-        }
-
-        /* Rodapé com botão trocar papel de parede */
-        .footer {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            width: 100%;
+        .shortcut-name {
             font-size: 12px;
-            color: #94a3b8;
+            font-weight: 500;
+            color: #e2e8f0;
         }
 
-        .wallpaper-btn {
-            background: rgba(30, 10, 16, 0.7);
-            backdrop-filter: blur(8px);
-            border: 1px solid rgba(255, 255, 255, 0.12);
-            color: #cbd5e1;
-            padding: 6px 12px;
-            border-radius: 8px;
-            cursor: pointer;
-            transition: all 0.2s;
-        }
-
-        .wallpaper-btn:hover {
-            background: rgba(50, 16, 26, 0.9);
-            color: #ffffff;
-            border-color: var(--accent);
-        }
+        /* Cores de Fundo dos Ícones */
+        .bg-youtube { background: rgba(255, 0, 0, 0.15); }
+        .bg-google { background: rgba(66, 133, 244, 0.15); }
+        .bg-whatsapp { background: rgba(37, 211, 102, 0.15); }
+        .bg-docs { background: rgba(15, 157, 88, 0.15); }
+        .bg-github { background: rgba(255, 255, 255, 0.12); }
+        .bg-sz { background: rgba(0, 168, 204, 0.15); }
+        .bg-netflix { background: rgba(229, 9, 20, 0.15); }
+        .bg-deepseek { background: rgba(77, 107, 254, 0.15); }
     </style>
 </head>
 <body>
-    <!-- Barra de Estatísticas dos Escudos Brave -->
-    <div class="stats-bar">
-        <div class="stat-item">
-            <span class="stat-value" id="adCount">2.418</span>
-            <span class="stat-label">Rastreadores e anúncios bloqueados</span>
-        </div>
-        <div class="stat-item">
-            <span class="stat-value">38 MB</span>
-            <span class="stat-label">Banda economizada</span>
-        </div>
-        <div class="stat-item">
-            <span class="stat-value">2,8 s</span>
-            <span class="stat-label">Tempo economizado</span>
-        </div>
-    </div>
-
-    <!-- Conteúdo Central -->
     <div class="container">
+        <!-- Indicadores de Privacidade -->
+        <div class="stats-badge">
+            <div class="stat-item">
+                <span class="stat-val" id="adsCount">2.418</span>
+                <span class="stat-lbl">Anúncios e Rastreadores</span>
+            </div>
+            <div class="stat-item">
+                <span class="stat-val">38 MB</span>
+                <span class="stat-lbl">Banda Economizada</span>
+            </div>
+            <div class="stat-item">
+                <span class="stat-val">2,8 s</span>
+                <span class="stat-lbl">Tempo Economizado</span>
+            </div>
+        </div>
+
         <!-- Relógio Minimalista -->
-        <div class="time-widget">
-            <div class="clock" id="clock">12:00</div>
-            <div class="date" id="date">Carregando...</div>
+        <div class="clock-widget">
+            <div class="clock-time" id="clock">12:00</div>
+            <div class="clock-date" id="date">Segunda-Feira, 16 de Novembro</div>
         </div>
 
         <!-- Barra de Busca -->
-        <div class="search-container">
+        <div class="search-wrapper">
             <form class="search-box" action="https://duckduckgo.com/" method="GET">
-                <div class="search-icon">🦁</div>
+                <div class="search-icon">
+                    <!-- Ícone Leão / Escudo -->
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="#ff5500">
+                        <path d="M12 2L4 5v6.09c0 5.05 3.41 9.76 8 10.91 4.59-1.15 8-5.86 8-10.91V5l-8-3zm1 14h-2v-2h2v2zm0-4h-2V7h2v5z"/>
+                    </svg>
+                </div>
                 <input type="text" name="q" class="search-input" placeholder="Pesquise na Web com DuckDuckGo ou digite um endereço..." autofocus autocomplete="off">
             </form>
         </div>
 
-        <!-- Atalhos com Favicons Oficiais da Web -->
+        <!-- Grade de Atalhos com SVGs Oficiais Nativos -->
         <div class="shortcuts-grid">
-            <a href="https://www.youtube.com" class="tile">
-                <div class="tile-icon-wrapper">
-                    <img class="tile-icon-img" src="https://www.google.com/s2/favicons?domain=youtube.com&sz=64" alt="YouTube" onerror="this.onerror=null;this.src='https://icons.duckduckgo.com/ip3/youtube.com.ico';">
+            <!-- YouTube -->
+            <a href="https://www.youtube.com" class="shortcut-card">
+                <div class="icon-circle bg-youtube">
+                    <svg width="26" height="26" viewBox="0 0 24 24" fill="#ff0000">
+                        <path d="M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.5 12 3.5 12 3.5s-7.505 0-9.377.55a3.016 3.016 0 0 0-2.122 2.136C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.55 9.376.55 9.376.55s7.505 0 9.377-.55a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z"/>
+                    </svg>
                 </div>
-                <span class="tile-name">YouTube</span>
+                <span class="shortcut-name">YouTube</span>
             </a>
-            <a href="https://www.google.com" class="tile">
-                <div class="tile-icon-wrapper">
-                    <img class="tile-icon-img" src="https://www.google.com/s2/favicons?domain=google.com&sz=64" alt="Google" onerror="this.onerror=null;this.src='https://icons.duckduckgo.com/ip3/google.com.ico';">
+
+            <!-- Google -->
+            <a href="https://www.google.com" class="shortcut-card">
+                <div class="icon-circle bg-google">
+                    <svg width="24" height="24" viewBox="0 0 24 24">
+                        <path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17z"/>
+                        <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.1-6.72-4.93H1.25v3.15C3.26 21.36 7.33 24 12 24z"/>
+                        <path fill="#FBBC05" d="M5.28 14.27c-.25-.72-.38-1.49-.38-2.27s.13-1.55.38-2.27V6.58H1.25C.45 8.18 0 9.98 0 12s.45 3.82 1.25 5.42l4.03-3.15z"/>
+                        <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.33 0 3.26 2.64 1.25 6.58l4.03 3.15c.95-2.83 3.6-4.98 6.72-4.98z"/>
+                    </svg>
                 </div>
-                <span class="tile-name">Google</span>
+                <span class="shortcut-name">Google</span>
             </a>
-            <a href="https://web.whatsapp.com" class="tile">
-                <div class="tile-icon-wrapper">
-                    <img class="tile-icon-img" src="https://www.google.com/s2/favicons?domain=whatsapp.com&sz=64" alt="WhatsApp" onerror="this.onerror=null;this.src='https://icons.duckduckgo.com/ip3/whatsapp.com.ico';">
+
+            <!-- WhatsApp -->
+            <a href="https://web.whatsapp.com" class="shortcut-card">
+                <div class="icon-circle bg-whatsapp">
+                    <svg width="24" height="24" viewBox="0 0 24 24" fill="#25D366">
+                        <path d="M12.04 2c-5.46 0-9.91 4.45-9.91 9.91 0 1.75.46 3.45 1.32 4.95L2.05 22l5.25-1.38c1.45.79 3.08 1.21 4.74 1.21 5.46 0 9.91-4.45 9.91-9.91 0-2.65-1.03-5.14-2.9-7.01A9.816 9.816 0 0 0 12.04 2zm5.78 14.13c-.24.67-1.4 1.24-1.92 1.32-.49.07-1.12.1-3.23-.77-2.69-1.11-4.42-3.86-4.56-4.04-.13-.18-1.09-1.45-1.09-2.77s.69-1.97.94-2.24c.24-.27.53-.34.71-.34.18 0 .36 0 .52.01.17.01.39-.06.61.47.23.55.77 1.88.84 2.02.07.14.11.3.02.48-.09.18-.13.3-.27.46-.14.16-.29.35-.42.47-.14.14-.29.3-.13.57.17.27.75 1.23 1.6 1.99 1.1.98 2.02 1.29 2.31 1.43.29.14.46.12.63-.07.17-.19.74-.86.94-1.15.2-.29.4-.24.67-.14.27.1 1.72.81 2.02.96.29.15.49.23.56.35.07.12.07.7-.17 1.37z"/>
+                    </svg>
                 </div>
-                <span class="tile-name">WhatsApp</span>
+                <span class="shortcut-name">WhatsApp</span>
             </a>
-            <a href="https://docs.google.com/spreadsheets" class="tile">
-                <div class="tile-icon-wrapper">
-                    <img class="tile-icon-img" src="https://www.google.com/s2/favicons?domain=docs.google.com&sz=64" alt="Planilhas" onerror="this.onerror=null;this.src='https://icons.duckduckgo.com/ip3/docs.google.com.ico';">
+
+            <!-- Planilhas / Docs -->
+            <a href="https://docs.google.com/spreadsheets" class="shortcut-card">
+                <div class="icon-circle bg-docs">
+                    <svg width="24" height="24" viewBox="0 0 24 24" fill="#0F9D58">
+                        <path d="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-6 14H7v-2h6v2zm4-4H7v-2h10v2zm0-4H7V7h10v2z"/>
+                    </svg>
                 </div>
-                <span class="tile-name">Planilhas</span>
+                <span class="shortcut-name">Planilhas</span>
             </a>
-            <a href="https://github.com" class="tile">
-                <div class="tile-icon-wrapper">
-                    <img class="tile-icon-img" src="https://www.google.com/s2/favicons?domain=github.com&sz=64" alt="GitHub" onerror="this.onerror=null;this.src='https://icons.duckduckgo.com/ip3/github.com.ico';">
+
+            <!-- GitHub -->
+            <a href="https://github.com/NataNpg" class="shortcut-card">
+                <div class="icon-circle bg-github">
+                    <svg width="24" height="24" viewBox="0 0 24 24" fill="#ffffff">
+                        <path d="M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385.6.105.825-.255.825-.57 0-.285-.015-1.23-.015-2.235-3.015.555-3.795-.735-4.035-1.41-.135-.345-.72-1.41-1.23-1.695-.42-.225-1.02-.78-.015-.795.945-.015 1.62.87 1.845 1.23 1.08 1.815 2.805 1.305 3.495.99.105-.78.42-1.305.765-1.605-2.67-.3-5.46-1.335-5.46-5.925 0-1.305.465-2.385 1.23-3.225-.12-.3-.54-1.53.12-3.18 0 0 1.005-.315 3.3 1.23.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18.765.84 1.23 1.905 1.23 3.225 0 4.605-2.805 5.625-5.475 5.925.435.375.81 1.095.81 2.22 0 1.605-.015 2.895-.015 3.3 0 .315.225.69.825.57A12.02 12.02 0 0 0 24 12c0-6.63-5.37-12-12-12z"/>
+                    </svg>
                 </div>
-                <span class="tile-name">GitHub</span>
+                <span class="shortcut-name">GitHub</span>
             </a>
-            <a href="https://netfibratelecom.sz.chat" class="tile">
-                <div class="tile-icon-wrapper">
-                    <img class="tile-icon-img" src="https://www.google.com/s2/favicons?domain=netfibratelecom.sz.chat&sz=64" alt="SZ.chat" onerror="this.onerror=null;this.src='https://icons.duckduckgo.com/ip3/sz.chat.ico';">
+
+            <!-- SZ.chat -->
+            <a href="https://netfibratelecom.sz.chat" class="shortcut-card">
+                <div class="icon-circle bg-sz">
+                    <svg width="24" height="24" viewBox="0 0 24 24" fill="#00A8CC">
+                        <path d="M20 2H4c-1.1 0-1.99.9-1.99 2L2 22l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zM6 9h12v2H6V9zm8 5H6v-2h8v2zm4-6H6V6h12v2z"/>
+                    </svg>
                 </div>
-                <span class="tile-name">SZ.chat</span>
+                <span class="shortcut-name">SZ.chat</span>
             </a>
-            <a href="https://www.netflix.com" class="tile">
-                <div class="tile-icon-wrapper">
-                    <img class="tile-icon-img" src="https://www.google.com/s2/favicons?domain=netflix.com&sz=64" alt="Netflix" onerror="this.onerror=null;this.src='https://icons.duckduckgo.com/ip3/netflix.com.ico';">
+
+            <!-- Netflix -->
+            <a href="https://www.netflix.com" class="shortcut-card">
+                <div class="icon-circle bg-netflix">
+                    <svg width="24" height="24" viewBox="0 0 24 24" fill="#E50914">
+                        <path d="M5.398 0v24c1.658-.337 3.385-.609 5.174-.816V0H5.398zm8.028 0v22.784c1.789-.001 3.516.142 5.176.417V0h-5.176z"/>
+                        <path d="M5.398 0h5.174l8.028 23.201c-1.66-.275-3.387-.418-5.176-.417L5.398 0z" fill="#B81D24"/>
+                    </svg>
                 </div>
-                <span class="tile-name">Netflix</span>
+                <span class="shortcut-name">Netflix</span>
             </a>
-            <a href="https://chat.deepseek.com" class="tile">
-                <div class="tile-icon-wrapper">
-                    <img class="tile-icon-img" src="https://www.google.com/s2/favicons?domain=deepseek.com&sz=64" alt="DeepSeek" onerror="this.onerror=null;this.src='https://icons.duckduckgo.com/ip3/deepseek.com.ico';">
+
+            <!-- DeepSeek -->
+            <a href="https://chat.deepseek.com" class="shortcut-card">
+                <div class="icon-circle bg-deepseek">
+                    <svg width="24" height="24" viewBox="0 0 24 24" fill="#4D6BFE">
+                        <path d="M12 2a10 10 0 1 0 10 10A10 10 0 0 0 12 2zm1 14.93V18a1 1 0 0 1-2 0v-1.07A6 6 0 0 1 6.07 12H5a1 1 0 0 1 0-2h1.07A6 6 0 0 1 11 4.93V4a1 1 0 0 1 2 0v.93A6 6 0 0 1 17.93 10H19a1 1 0 0 1 0 2h-1.07A6 6 0 0 1 13 16.93zM12 7a5 5 0 1 0 5 5 5 5 0 0 0-5-5z"/>
+                    </svg>
                 </div>
-                <span class="tile-name">DeepSeek</span>
+                <span class="shortcut-name">DeepSeek</span>
             </a>
         </div>
-    </div>
-
-    <!-- Rodapé -->
-    <div class="footer">
-        <span>🛡️ NT-Browser • Proteção e Desempenho Brave</span>
-        <button class="wallpaper-btn" onclick="nextWallpaper()">🖼️ Trocar Papel de Parede</button>
     </div>
 
     <script>
@@ -335,40 +331,11 @@
             document.getElementById('clock').textContent = `${hours}:${minutes}`;
 
             const options = { weekday: 'long', day: 'numeric', month: 'long' };
-            document.getElementById('date').textContent = now.toLocaleDateString('pt-BR', options);
+            const dateStr = now.toLocaleDateString('pt-BR', options);
+            document.getElementById('date').textContent = dateStr.charAt(0).toUpperCase() + dateStr.slice(1);
         }
         updateTime();
         setInterval(updateTime, 1000);
-
-        // Papéis de parede dinâmicos em alta resolução obtidos da Web (Estilo Oficial Brave)
-        const wallpapers = [
-            'https://images.unsplash.com/photo-1518709268805-4e9042af9f23?auto=format&fit=crop&w=1920&q=80', // Dark Burgundy Abstract
-            'https://images.unsplash.com/photo-1507525428034-b723cf961d3e?auto=format&fit=crop&w=1920&q=80', // Beach Ocean
-            'https://images.unsplash.com/photo-1519681393784-d120267933ba?auto=format&fit=crop&w=1920&q=80', // Starry Mountain
-            'https://images.unsplash.com/photo-1470071459604-3b5ec3a7fe05?auto=format&fit=crop&w=1920&q=80', // Misty Forest
-            'https://images.unsplash.com/photo-1534447677768-be436bb09401?auto=format&fit=crop&w=1920&q=80', // Deep Space Nebula
-            'https://images.unsplash.com/photo-1509198397868-475647b2a1e5?auto=format&fit=crop&w=1920&q=80', // Cyber Neon Night
-            'https://images.unsplash.com/photo-1550684848-fac1c5b4e853?auto=format&fit=crop&w=1920&q=80', // Crimson Fluid
-            'https://images.unsplash.com/photo-1451187580459-43490279c0fa?auto=format&fit=crop&w=1920&q=80', // Earth at Night
-            'https://images.unsplash.com/photo-1506744038136-46273834b3fb?auto=format&fit=crop&w=1920&q=80', // Yosemite Valley
-            'https://images.unsplash.com/photo-1579546929518-9e396f3cc809?auto=format&fit=crop&w=1920&q=80'  // Liquid Gradient
-        ];
-        
-        let currentWp = Math.floor(Math.random() * wallpapers.length);
-
-        function applyWallpaper(idx) {
-            currentWp = idx % wallpapers.length;
-            const imgUrl = wallpapers[currentWp];
-            document.body.style.backgroundImage = `linear-gradient(var(--bg-overlay), var(--bg-overlay)), url('${imgUrl}')`;
-        }
-
-        // Aplica wallpaper aleatório da Web instantaneamente ao abrir nova guia como no Brave
-        applyWallpaper(currentWp);
-
-        function nextWallpaper() {
-            currentWp = (currentWp + 1) % wallpapers.length;
-            applyWallpaper(currentWp);
-        }
     </script>
 </body>
 </html>

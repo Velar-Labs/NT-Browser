@@ -1,6 +1,8 @@
 import os
+import ctypes
+from ctypes import wintypes
 from typing import Optional
-from PyQt6.QtCore import QUrl, Qt, QSize, pyqtSignal
+from PyQt6.QtCore import QUrl, Qt, QSize, pyqtSignal, QPoint
 from PyQt6.QtGui import QIcon, QAction, QKeySequence, QPixmap
 from PyQt6.QtWidgets import (
     QMainWindow, QTabWidget, QToolBar, QLineEdit, QProgressBar,
@@ -19,64 +21,14 @@ from extension_manager import (
 )
 import bookmarks_manager
 
-def get_audio_limiter_script() -> QWebEngineScript:
-    """
-    Injeta script global para garantir áudio natural de alta fidelidade e eliminar
-    som estourado / distorção digital no YouTube e players HTML5 no Windows (WASAPI).
-    Mantém headroom de 0.90 (-0.9 dB True Peak) em qualquer reprodução ou navegação SPA.
-    """
-    script = QWebEngineScript()
-    script.setName("NTAudioLimiterScript")
-    script.setInjectionPoint(QWebEngineScript.InjectionPoint.DocumentReady)
-    script.setWorldId(QWebEngineScript.ScriptWorldId.MainWorld)
-    script.setRunsOnSubFrames(True)
-    js = """
-    (function() {
-        if (window._ntAudioLimiterInitialized) return;
-        window._ntAudioLimiterInitialized = true;
-        const MAX_HEADROOM = 0.90;
-
-        function applyHeadroom(media) {
-            if (!media) return;
-            try {
-                if (media.volume > MAX_HEADROOM) {
-                    media._ntVolAdjust = true;
-                    media.volume = MAX_HEADROOM;
-                    media._ntVolAdjust = false;
-                }
-            } catch(e) {}
-        }
-
-        ['play', 'playing', 'loadeddata', 'loadedmetadata', 'volumechange'].forEach(function(evt) {
-            document.addEventListener(evt, function(e) {
-                var target = e.target;
-                if (target && (target.tagName === 'VIDEO' || target.tagName === 'AUDIO')) {
-                    if (!target._ntVolAdjust && target.volume > MAX_HEADROOM) {
-                        applyHeadroom(target);
-                    }
-                }
-            }, true);
-        });
-
-        setInterval(function() {
-            var mediaList = document.querySelectorAll('video, audio');
-            for (var i = 0; i < mediaList.length; i++) {
-                var el = mediaList[i];
-                if (el && !el.paused && el.volume > MAX_HEADROOM) {
-                    applyHeadroom(el);
-                }
-            }
-        }, 1200);
-    })();
-    """
-    script.setSourceCode(js)
-    return script
+WM_NCHITTEST = 0x0084
 
 BRAVE_BURGUNDY_THEME = """
 QMainWindow {
     background-color: #17070c;
 }
-/* Barra de Abas Superior (Estilo Brave autêntico no topo extremo da janela) */
+
+/* Faixa de Abas no Topo (Sem barra cinza do Windows) */
 QWidget#tabStrip {
     background-color: #1a060c;
     border-bottom: 1px solid #2d0e17;
@@ -122,6 +74,29 @@ QPushButton#newTabBtn:hover {
     color: #ffffff;
 }
 
+/* Botões de Controle de Janela Integrados na Linha das Abas */
+QPushButton#winBtnMin, QPushButton#winBtnMax {
+    background-color: transparent;
+    color: #cbd5e1;
+    border: none;
+    font-size: 13px;
+    font-weight: bold;
+}
+QPushButton#winBtnMin:hover, QPushButton#winBtnMax:hover {
+    background-color: rgba(255, 255, 255, 0.12);
+    color: #ffffff;
+}
+QPushButton#winBtnClose {
+    background-color: transparent;
+    color: #cbd5e1;
+    border: none;
+    font-size: 13px;
+}
+QPushButton#winBtnClose:hover {
+    background-color: #e81123;
+    color: #ffffff;
+}
+
 /* Barra de Navegação Superior (Header Vinho Escuro do Brave) */
 QToolBar#navBar, QWidget#navBar {
     background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #331018, stop:1 #240b11);
@@ -129,6 +104,7 @@ QToolBar#navBar, QWidget#navBar {
     padding: 4px 8px;
     spacing: 6px;
 }
+
 /* Barra de Favoritos */
 QToolBar#bookmarksBar, QWidget#bookmarksBar {
     background-color: #1f090f;
@@ -168,13 +144,7 @@ QLineEdit#urlBar:focus {
     background-color: #16080d;
 }
 
-/* Painel de Abas e Pilha */
-QTabWidget::pane {
-    border: none;
-    background-color: #140509;
-}
-
-/* Barra de Progresso */
+/* Linha de Progresso Fina */
 QProgressBar {
     background-color: transparent;
     border: none;
@@ -184,37 +154,47 @@ QProgressBar::chunk {
     background-color: #ff5500;
 }
 
-/* Botão do Escudo Brave */
+/* Botão Escudo */
 QPushButton#shieldBtn {
-    background-color: rgba(255, 85, 0, 0.14);
-    color: #ff6a00;
-    border: 1px solid rgba(255, 85, 0, 0.35);
+    background-color: transparent;
+    color: #ff5500;
+    border: 1px solid rgba(255, 85, 0, 0.25);
     border-radius: 6px;
     font-weight: bold;
     padding: 4px 8px;
-    font-size: 14px;
+    font-size: 13px;
 }
 QPushButton#shieldBtn:hover {
-    background-color: rgba(255, 85, 0, 0.25);
+    background-color: rgba(255, 85, 0, 0.15);
+    border-color: #ff5500;
+}
+
+/* Botão Extensões */
+QPushButton#extensionsBtn {
+    background-color: transparent;
+    color: #e2e8f0;
+    border-radius: 6px;
+    padding: 4px 8px;
+    font-size: 13px;
+}
+QPushButton#extensionsBtn:hover {
+    background-color: rgba(255, 255, 255, 0.09);
 }
 
 /* Botão Favoritar */
 QPushButton#bookmarkBtn {
-    color: #e2e8f0;
     font-size: 14px;
-    padding: 4px 6px;
-}
-QPushButton#bookmarkBtn[active="true"] {
-    color: #ffb703;
+    padding: 5px 8px;
+    border-radius: 6px;
 }
 
-/* Menus de Contexto */
+/* Menus de Contexto Dark Vinho */
 QMenu {
-    background-color: #1d0910;
+    background-color: #240b12;
     color: #f1f5f9;
-    border: 1px solid #3d141f;
-    border-radius: 8px;
-    padding: 6px;
+    border: 1px solid #3d141e;
+    padding: 4px;
+    border-radius: 6px;
 }
 QMenu::item {
     padding: 6px 20px;
@@ -232,26 +212,62 @@ QMenu::separator {
 }
 """
 
+class DraggableTabStrip(QWidget):
+    """Faixa de abas que permite arrastar e maximizar a janela sem borda ao clicar no espaço vazio."""
+    def __init__(self, window, parent=None):
+        super().__init__(parent)
+        self.window_ref = window
+        self._drag_pos = None
+
+    def mousePressEvent(self, event):
+        if event.button() == Qt.MouseButton.LeftButton:
+            self._drag_pos = event.globalPosition().toPoint() - self.window_ref.frameGeometry().topLeft()
+            event.accept()
+
+    def mouseMoveEvent(self, event):
+        if self._drag_pos is not None and event.buttons() == Qt.MouseButton.LeftButton:
+            if self.window_ref.isMaximized():
+                self.window_ref.showNormal()
+            self.window_ref.move(event.globalPosition().toPoint() - self._drag_pos)
+            event.accept()
+
+    def mouseReleaseEvent(self, event):
+        self._drag_pos = None
+
+    def mouseDoubleClickEvent(self, event):
+        if event.button() == Qt.MouseButton.LeftButton:
+            self.window_ref.toggle_maximize()
+            event.accept()
+
+
 class BraveTabs(QWidget):
-    """
-    Componente de gerenciamento de abas estilo Brave Browser:
-    - Faixa de abas (QTabBar) e botão Nova Aba (+) posicionados no topo da janela.
-    - Conteúdo com QStackedWidget para sincronização perfeita das páginas web.
-    """
     tabCloseRequested = pyqtSignal(int)
     currentChanged = pyqtSignal(int)
 
-    def __init__(self, parent=None):
+    def __init__(self, main_window, parent=None):
         super().__init__(parent)
+        self.main_window = main_window
         self.stack = QStackedWidget()
 
-        # Faixa de abas no topo da janela
-        self.tab_strip = QWidget()
+        # Faixa de abas no topo da janela (sem a barra cinza do Windows)
+        self.tab_strip = DraggableTabStrip(main_window)
         self.tab_strip.setObjectName("tabStrip")
         strip_layout = QHBoxLayout(self.tab_strip)
-        strip_layout.setContentsMargins(6, 4, 6, 0)
+        strip_layout.setContentsMargins(8, 2, 0, 0)
         strip_layout.setSpacing(4)
 
+        # Logotipo Oficial NT-Browser no topo esquerdo
+        self.logo_lbl = QLabel()
+        base_dir = os.path.dirname(os.path.abspath(__file__))
+        logo_path = os.path.join(base_dir, "logo_256.png")
+        if os.path.exists(logo_path):
+            pix = QPixmap(logo_path).scaled(20, 20, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation)
+            self.logo_lbl.setPixmap(pix)
+            self.logo_lbl.setToolTip("NT-Browser")
+            strip_layout.addWidget(self.logo_lbl)
+            strip_layout.addSpacing(4)
+
+        # Barra de Abas
         self.tab_bar = QTabBar()
         self.tab_bar.setTabsClosable(True)
         self.tab_bar.setMovable(True)
@@ -260,6 +276,7 @@ class BraveTabs(QWidget):
         self.tab_bar.currentChanged.connect(self._on_current_changed)
         self.tab_bar.tabMoved.connect(self._on_tab_moved)
 
+        # Botão Nova Guia (+)
         self.btn_new_tab = QPushButton("+")
         self.btn_new_tab.setObjectName("newTabBtn")
         self.btn_new_tab.setToolTip("Nova Guia (Ctrl + T)")
@@ -268,6 +285,29 @@ class BraveTabs(QWidget):
         strip_layout.addWidget(self.tab_bar)
         strip_layout.addWidget(self.btn_new_tab)
         strip_layout.addStretch()
+
+        # Botões de Controle de Janela Integrados na mesma linha das Abas
+        self.btn_win_min = QPushButton("—")
+        self.btn_win_min.setObjectName("winBtnMin")
+        self.btn_win_min.setToolTip("Minimizar")
+        self.btn_win_min.setFixedSize(36, 28)
+        self.btn_win_min.clicked.connect(main_window.showMinimized)
+
+        self.btn_win_max = QPushButton("□")
+        self.btn_win_max.setObjectName("winBtnMax")
+        self.btn_win_max.setToolTip("Maximizar / Restaurar")
+        self.btn_win_max.setFixedSize(36, 28)
+        self.btn_win_max.clicked.connect(main_window.toggle_maximize)
+
+        self.btn_win_close = QPushButton("✕")
+        self.btn_win_close.setObjectName("winBtnClose")
+        self.btn_win_close.setToolTip("Fechar")
+        self.btn_win_close.setFixedSize(42, 28)
+        self.btn_win_close.clicked.connect(main_window.close)
+
+        strip_layout.addWidget(self.btn_win_min)
+        strip_layout.addWidget(self.btn_win_max)
+        strip_layout.addWidget(self.btn_win_close)
 
     def _on_current_changed(self, index: int):
         if 0 <= index < self.stack.count():
@@ -328,22 +368,31 @@ class BraveTabs(QWidget):
     def setMovable(self, movable: bool):
         self.tab_bar.setMovable(movable)
 
+
 class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
         self.setWindowTitle("NT-Browser")
         self.resize(1280, 840)
+
+        # Remove a faixa cinza do Windows (Janela Moderna Sem Borda)
+        self.setWindowFlags(Qt.WindowType.FramelessWindowHint | Qt.WindowType.Window)
         self.setStyleSheet(BRAVE_BURGUNDY_THEME)
 
         self.current_search_engine = "DuckDuckGo"
         base_dir = os.path.dirname(os.path.abspath(__file__))
         self.new_tab_url = QUrl.fromLocalFile(os.path.join(base_dir, "newtab.html"))
 
-        # Configura Perfil de Navegação
+        # Configura Ícone Oficial da Janela
+        logo_path = os.path.join(base_dir, "logo.png")
+        if os.path.exists(logo_path):
+            self.setWindowIcon(QIcon(logo_path))
+
+        # Configura Perfil de Navegação Otimizado
         self.profile = QWebEngineProfile.defaultProfile()
         self.profile.setHttpUserAgent(
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
-            "(KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36 NT-Browser/2.0"
+            "(KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36 NT-Browser/2.2"
         )
 
         # Configura o Bloqueador de Anúncios e Pop-ups (NT-Shield)
@@ -351,7 +400,6 @@ class MainWindow(QMainWindow):
         self.shield_interceptor.set_stats_listener(self.on_ad_blocked)
         self.profile.setUrlRequestInterceptor(self.shield_interceptor)
         self.profile.scripts().insert(get_cosmetic_filtering_script())
-        self.profile.scripts().insert(get_audio_limiter_script())
 
         # Gerenciador de Extensões do Usuário
         self.extension_mgr = ExtensionManager(self.profile, self)
@@ -360,14 +408,61 @@ class MainWindow(QMainWindow):
         # Serviço Assíncrono de Favicons reais da internet
         self.favicon_service = get_favicon_service()
         self.favicon_service.favicon_loaded.connect(self.on_favicon_loaded)
-        self.bookmark_buttons = {} # domain -> list of QPushButton
 
         self.init_ui()
         self.load_bookmarks_bar()
 
+    def toggle_maximize(self):
+        if self.isMaximized():
+            self.showNormal()
+            self.tabs.btn_win_max.setText("□")
+        else:
+            self.showMaximized()
+            self.tabs.btn_win_max.setText("❐")
+
+    def changeEvent(self, event):
+        if event.type() == event.Type.WindowStateChange:
+            if self.isMaximized():
+                self.tabs.btn_win_max.setText("❐")
+            else:
+                self.tabs.btn_win_max.setText("□")
+        super().changeEvent(event)
+
+    def nativeEvent(self, eventType, message):
+        """Permite redimensionar a janela sem bordas pelas laterais e cantos no Windows."""
+        if eventType == b"windows_generic_MSG":
+            try:
+                msg = ctypes.wintypes.MSG.from_address(message.__int__())
+                if msg.message == WM_NCHITTEST:
+                    x = (msg.lParam & 0xFFFF)
+                    y = ((msg.lParam >> 16) & 0xFFFF)
+                    if x >= 0x8000: x -= 0x10000
+                    if y >= 0x8000: y -= 0x10000
+                    pt = self.mapFromGlobal(QPoint(x, y))
+                    border = 6
+                    w = self.width()
+                    h = self.height()
+                    
+                    left = pt.x() < border
+                    right = pt.x() > w - border
+                    top = pt.y() < border
+                    bottom = pt.y() > h - border
+                    
+                    if top and left: return True, 13
+                    if top and right: return True, 14
+                    if bottom and left: return True, 16
+                    if bottom and right: return True, 17
+                    if left: return True, 10
+                    if right: return True, 11
+                    if top: return True, 12
+                    if bottom: return True, 15
+            except Exception:
+                pass
+        return super().nativeEvent(eventType, message)
+
     def init_ui(self):
-        # 1. Abas Estilo Brave (Faixa de abas posicionada no topo supremo da janela)
-        self.tabs = BraveTabs(self)
+        # 1. Gerenciador de Abas com Controles de Janela Embutidos
+        self.tabs = BraveTabs(self, self)
         self.tabs.tabCloseRequested.connect(self.close_tab)
         self.tabs.currentChanged.connect(self.on_tab_changed)
         self.tabs.btn_new_tab.clicked.connect(lambda: self.add_new_tab())
@@ -378,16 +473,16 @@ class MainWindow(QMainWindow):
         self.progress_bar.setTextVisible(False)
         self.progress_bar.hide()
 
-        # 3. Barra Principal de Navegação (Layout autêntico do Brave - Screenshot 1)
+        # 3. Barra Principal de Navegação (Ordem exata do Brave)
         self.toolbar = QToolBar("Navegação", self)
         self.toolbar.setObjectName("navBar")
         self.toolbar.setMovable(False)
 
-        # Painel Lateral / Favoritos (◨)
-        self.btn_side = QPushButton("◨")
-        self.btn_side.setToolTip("Painel Lateral / Favoritos (Ctrl+Shift+B)")
-        self.btn_side.clicked.connect(self.toggle_bookmarks_bar)
-        self.toolbar.addWidget(self.btn_side)
+        # Painel Lateral / Split View (◨)
+        self.btn_side_panel = QPushButton("◨")
+        self.btn_side_panel.setToolTip("Alternar Painel Lateral / Divisão de Tela")
+        self.btn_side_panel.clicked.connect(self.toggle_split_view)
+        self.toolbar.addWidget(self.btn_side_panel)
 
         # Voltar (‹)
         self.btn_back = QPushButton("‹")
@@ -407,7 +502,7 @@ class MainWindow(QMainWindow):
         self.btn_reload.clicked.connect(self.navigate_reload)
         self.toolbar.addWidget(self.btn_reload)
 
-        # Botão Favoritar Página Atual (🔖) - Posicionado antes da Omnibox como no Brave
+        # Botão Favoritar Página Atual (🔖)
         self.btn_bookmark = QPushButton("🔖")
         self.btn_bookmark.setObjectName("bookmarkBtn")
         self.btn_bookmark.setToolTip("Adicionar aos Favoritos (Ctrl + D)")
@@ -420,7 +515,6 @@ class MainWindow(QMainWindow):
         self.url_bar.setPlaceholderText("Pesquise na web ou digite um endereço...")
         self.url_bar.returnPressed.connect(self.navigate_to_url)
 
-        # Ícone de Conexão Segura / Configurações do Site dentro da Omnibox
         self.action_site_security = self.url_bar.addAction(
             QIcon(), QLineEdit.ActionPosition.LeadingPosition
         )
@@ -466,8 +560,8 @@ class MainWindow(QMainWindow):
         self.bookmarks_toolbar.setObjectName("bookmarksBar")
         self.bookmarks_toolbar.setMovable(False)
 
-        # Layout Central Organizado na Ordem Autêntica do Brave:
-        # Topo: Faixa de Abas -> Navegação -> Progresso -> Favoritos -> Conteúdo Web
+        # Layout Central:
+        # Topo: Faixa de Abas com controles de janela -> Navegação -> Progresso -> Favoritos -> Conteúdo Web
         central_widget = QWidget()
         layout = QVBoxLayout(central_widget)
         layout.setContentsMargins(0, 0, 0, 0)
@@ -481,7 +575,7 @@ class MainWindow(QMainWindow):
 
         self.setCentralWidget(central_widget)
         self.statusBar().setSizeGripEnabled(False)
-        self.statusBar().showMessage("NT-Browser • Proteção e Áudio Natural de Alta Fidelidade", 4000)
+        self.statusBar().showMessage("NT-Browser • Fluidez Máxima e Áudio Cristalino", 4000)
 
         self.setup_shortcuts()
         self.add_new_tab()
@@ -505,56 +599,59 @@ class MainWindow(QMainWindow):
         a_focus_url.triggered.connect(lambda: self.url_bar.setFocus() or self.url_bar.selectAll())
         self.addAction(a_focus_url)
 
-        # Ctrl + R / F5
+        # Ctrl + R
         a_reload = QAction(self)
         a_reload.setShortcut(QKeySequence("Ctrl+R"))
         a_reload.triggered.connect(self.navigate_reload)
         self.addAction(a_reload)
 
-        # Ctrl + D (Favoritar)
+        # Ctrl + D
         a_bookmark = QAction(self)
         a_bookmark.setShortcut(QKeySequence("Ctrl+D"))
         a_bookmark.triggered.connect(self.toggle_bookmark_current_page)
         self.addAction(a_bookmark)
 
-        # Ctrl + Shift + B (Exibir/Ocultar Barra de Favoritos)
+        # Ctrl + Shift + B
         a_toggle_bm = QAction(self)
         a_toggle_bm.setShortcut(QKeySequence("Ctrl+Shift+B"))
         a_toggle_bm.triggered.connect(self.toggle_bookmarks_bar)
         self.addAction(a_toggle_bm)
 
-        # Ctrl + Shift + D (Dividir Aba Atual)
+        # Ctrl + Shift + D
         a_split = QAction(self)
         a_split.setShortcut(QKeySequence("Ctrl+Shift+D"))
         a_split.triggered.connect(self.toggle_split_view)
         self.addAction(a_split)
 
-        # Ctrl + , (Configurações)
+        # Ctrl + ,
         a_settings = QAction(self)
         a_settings.setShortcut(QKeySequence("Ctrl+,"))
         a_settings.triggered.connect(self.open_settings)
         self.addAction(a_settings)
 
     def load_bookmarks_bar(self):
-        """Carrega e renderiza os favoritos na barra superior com favicons reais da internet."""
         self.bookmarks_toolbar.clear()
-        self.bookmark_buttons.clear()
-
         bms = bookmarks_manager.load_bookmarks()
         if not bms:
             btn_imp = QPushButton("⭐ Importar Favoritos do Brave / Edge")
-            btn_imp.setStyleSheet("color: #ff8c42; font-size: 11px;")
+            btn_imp.setStyleSheet("color: #ff5500; font-size: 11px;")
             btn_imp.clicked.connect(self.open_settings)
             self.bookmarks_toolbar.addWidget(btn_imp)
             return
 
-        # Renderiza os favoritos na barra
-        for bm in bms[:16]:
+        for bm in bms[:18]:
             title = bm.get("title", "Favorito")
             url = bm.get("url", "")
             display_title = title if len(title) <= 16 else title[:14] + ".."
 
-            btn = QPushButton(f" {display_title}")
+            icon = self.favicon_service.get_favicon(url)
+            btn = QPushButton(display_title)
+            if not icon.isNull():
+                btn.setIcon(icon)
+                btn.setIconSize(QSize(14, 14))
+            else:
+                btn.setText(f"🔖 {display_title}")
+
             btn.setToolTip(f"{title}\n{url}")
             btn.setStyleSheet("""
                 QPushButton {
@@ -564,102 +661,43 @@ class MainWindow(QMainWindow):
                     border-radius: 4px;
                 }
                 QPushButton:hover {
-                    background-color: #38121c;
+                    background-color: rgba(255, 255, 255, 0.08);
                     color: #ffffff;
                 }
             """)
             btn.clicked.connect(lambda checked, target_url=url: self.open_bookmark_url(target_url))
-
-            # Busca o favicon real da internet ou cache
-            domain = self.favicon_service.extract_domain(url)
-            icon = self.favicon_service.get_favicon(url)
-            if not icon.isNull():
-                btn.setIcon(icon)
-                btn.setIconSize(QSize(16, 16))
-            else:
-                # Registra o botão para receber o ícone quando o download terminar
-                if domain:
-                    if domain not in self.bookmark_buttons:
-                        self.bookmark_buttons[domain] = []
-                    self.bookmark_buttons[domain].append(btn)
-
             self.bookmarks_toolbar.addWidget(btn)
 
-        if len(bms) > 16:
-            btn_more = QPushButton(f"» ({len(bms) - 16} mais)")
-            btn_more.setStyleSheet("color: #94a3b8; font-size: 11px;")
+        if len(bms) > 18:
+            btn_more = QPushButton(f"» ({len(bms) - 18} mais)")
+            btn_more.setStyleSheet("color: #a18a91; font-size: 11px;")
             btn_more.clicked.connect(self.show_all_bookmarks_menu)
             self.bookmarks_toolbar.addWidget(btn_more)
-
-    def on_favicon_loaded(self, domain: str, icon: QIcon):
-        """Atualiza dinamicamente os botões de favoritos quando seus favicons forem baixados da internet."""
-        buttons = self.bookmark_buttons.get(domain, [])
-        for btn in buttons:
-            btn.setIcon(icon)
-            btn.setIconSize(QSize(16, 16))
 
     def open_bookmark_url(self, target_url: str):
         tab = self.current_tab()
         if tab:
             tab.setUrl(QUrl(target_url))
 
+    def on_favicon_loaded(self, domain: str, icon: QIcon):
+        self.load_bookmarks_bar()
+        for i in range(self.tabs.count()):
+            tab = self.tabs.widget(i)
+            if tab and domain in tab.url().host().lower():
+                self.tabs.setTabIcon(i, icon)
+
     def show_all_bookmarks_menu(self):
         menu = QMenu(self)
         bms = bookmarks_manager.load_bookmarks()
-        for bm in bms[16:]:
+        for bm in bms[18:]:
             title = bm.get("title", "Favorito")
             url = bm.get("url", "")
-            domain = self.favicon_service.extract_domain(url)
+            action = menu.addAction(title[:32])
             icon = self.favicon_service.get_favicon(url)
-            action = menu.addAction(icon, title[:35])
+            if not icon.isNull():
+                action.setIcon(icon)
             action.triggered.connect(lambda checked, target_url=url: self.open_bookmark_url(target_url))
         menu.exec(self.bookmarks_toolbar.mapToGlobal(self.bookmarks_toolbar.rect().bottomRight()))
-
-    def update_bookmark_button_state(self, url_str: str):
-        """Atualiza a cor e o ícone do botão de favoritar baseado na URL atual."""
-        if not url_str or url_str.startswith("file://"):
-            self.btn_bookmark.setText("🔖")
-            self.btn_bookmark.setProperty("active", "false")
-            self.btn_bookmark.setToolTip("Adicionar aos Favoritos (Ctrl + D)")
-            self.btn_bookmark.setStyleSheet("")
-            return
-
-        bms = bookmarks_manager.load_bookmarks()
-        is_bookmarked = any(b.get("url") == url_str for b in bms)
-
-        if is_bookmarked:
-            self.btn_bookmark.setText("⭐")
-            self.btn_bookmark.setProperty("active", "true")
-            self.btn_bookmark.setToolTip("Página favoritada (Clique para remover)")
-            self.btn_bookmark.setStyleSheet("color: #ffb703; font-weight: bold;")
-        else:
-            self.btn_bookmark.setText("🔖")
-            self.btn_bookmark.setProperty("active", "false")
-            self.btn_bookmark.setToolTip("Adicionar aos Favoritos (Ctrl + D)")
-            self.btn_bookmark.setStyleSheet("")
-
-    def show_site_security_info(self):
-        tab = self.current_tab()
-        url = tab.url().toString() if tab else ""
-        menu = QMenu(self)
-        if url.startswith("https://"):
-            sec_act = menu.addAction("🔒 Conexão Segura (HTTPS com Criptografia)")
-            sec_act.setEnabled(False)
-        elif url.startswith("http://"):
-            sec_act = menu.addAction("⚠️ Conexão Não Criptografada (HTTP)")
-            sec_act.setEnabled(False)
-        else:
-            sec_act = menu.addAction("🛡️ Página Local NT-Browser")
-            sec_act.setEnabled(False)
-
-        menu.addSeparator()
-        menu.addAction(f"🦁 Escudos NT-Shield: {self.shield_interceptor.blocked_count} bloqueados").setEnabled(False)
-        menu.addAction("✓ Áudio Anti-Clipping Natural WASAPI: Ativo").setEnabled(False)
-        menu.addAction("✓ Proteção contra Rastreadores: Ativa").setEnabled(False)
-        menu.addSeparator()
-        act_cfg = menu.addAction("⚙️ Configurações de Privacidade...")
-        act_cfg.triggered.connect(lambda: self.open_settings_at_page(4))
-        menu.exec(self.url_bar.mapToGlobal(self.url_bar.rect().bottomLeft()))
 
     def toggle_bookmark_current_page(self):
         tab = self.current_tab()
@@ -672,145 +710,29 @@ class MainWindow(QMainWindow):
             return
 
         bms = bookmarks_manager.load_bookmarks()
-        already_saved = any(b.get("url") == url for b in bms)
+        is_bookmarked = any(b.get("url") == url for b in bms)
 
-        if already_saved:
+        if is_bookmarked:
             bookmarks_manager.remove_bookmark(url)
-            self.update_bookmark_button_state(url)
-            self.load_bookmarks_bar()
-            self.statusBar().showMessage("Página removida dos favoritos.", 2500)
+            self.btn_bookmark.setText("🔖")
+            self.btn_bookmark.setToolTip("Adicionar aos Favoritos (Ctrl + D)")
+            self.statusBar().showMessage("Favorito removido.", 2500)
         else:
             bookmarks_manager.add_bookmark(title, url)
-            self.update_bookmark_button_state(url)
-            self.load_bookmarks_bar()
-            display_title = title if len(title) <= 30 else title[:28] + ".."
-            self.statusBar().showMessage(f"⭐ '{display_title}' adicionado aos favoritos!", 3000)
+            self.btn_bookmark.setText("⭐")
+            self.btn_bookmark.setToolTip("Página Favoritada!")
+            self.statusBar().showMessage(f"'{title[:25]}' adicionado aos favoritos!", 2500)
 
-    def show_extensions_menu(self):
-        """Abre o menu flutuante de extensões ao clicar no ícone 🧩."""
-        menu = QMenu(self)
-        title_action = menu.addAction("🧩 Extensões do NT-Browser")
-        title_action.setEnabled(False)
-        menu.addSeparator()
+        self.load_bookmarks_bar()
 
-        exts = load_extensions_config()
-        if exts:
-            for ext in exts:
-                name = ext.get("name", "Extensão")
-                enabled = ext.get("enabled", True)
-                eid = ext.get("id")
-                status = "✓" if enabled else "○"
-                act = menu.addAction(f"{status} {name}")
-                act.triggered.connect(lambda checked, xid=eid, cur=enabled: self.toggle_extension_from_menu(xid, not cur))
-            menu.addSeparator()
-
-        act_load = menu.addAction("📂 Instalar Extensão (.zip, .crx ou pasta)...")
-        act_load.triggered.connect(self.quick_load_unpacked_extension)
-
-        act_script = menu.addAction("📄 Adicionar Script (.js / .user.js)...")
-        act_script.triggered.connect(self.quick_load_userscript)
-
-        act_store = menu.addAction("🌐 Abrir Chrome Web Store...")
-        act_store.triggered.connect(lambda: self.add_new_tab(QUrl("https://chromewebstore.google.com"), "Chrome Web Store"))
-
-        act_manage = menu.addAction("⚙️ Gerenciar Extensões...")
-        act_manage.triggered.connect(self.open_extensions_settings)
-
-        menu.exec(self.btn_extensions.mapToGlobal(self.btn_extensions.rect().bottomLeft()))
-
-    def toggle_extension_from_menu(self, ext_id: str, new_state: bool):
-        toggle_extension(ext_id, new_state)
-        self.extension_mgr.reload_extensions_in_profile()
-
-    def quick_load_unpacked_extension(self):
-        file_path, _ = QFileDialog.getOpenFileName(
-            self,
-            "Selecionar Extensão (.zip, .crx, .js)",
-            "",
-            "Extensões (*.zip *.crx *.user.js *.js);;Todos os Arquivos (*.*)"
-        )
-        if file_path:
-            ok, msg, _ = install_extension_from_file(file_path)
-            if ok:
-                self.extension_mgr.reload_extensions_in_profile()
-                QMessageBox.information(self, "Extensão Instalada", msg)
-            else:
-                QMessageBox.warning(self, "Aviso", msg)
-            return
-
-        folder = QFileDialog.getExistingDirectory(self, "Ou selecione a Pasta Descompactada (com manifest.json)")
-        if folder:
-            ok, msg, _ = install_extension_from_file(folder)
-            if ok:
-                self.extension_mgr.reload_extensions_in_profile()
-                QMessageBox.information(self, "Extensão Adicionada", msg)
-            else:
-                QMessageBox.warning(self, "Aviso", msg)
-
-    def quick_load_userscript(self):
-        file_path, _ = QFileDialog.getOpenFileName(
-            self,
-            "Selecionar Script de Usuário",
-            "",
-            "JavaScript (*.js *.user.js);;Todos os Arquivos (*.*)"
-        )
-        if file_path:
-            ok, msg, _ = install_extension_from_file(file_path)
-            if ok:
-                self.extension_mgr.reload_extensions_in_profile()
-                QMessageBox.information(self, "Script Instalado", msg)
-            else:
-                QMessageBox.warning(self, "Aviso", msg)
-
-    def open_extensions_settings(self):
-        self.open_settings_at_page(6)
-
-    def show_downloads_menu(self):
-        d = os.path.expanduser(r"~\Downloads")
-        QMessageBox.information(
-            self,
-            "Downloads",
-            f"Seus arquivos baixados são salvos automaticamente na pasta:\n\n{d}\n\n"
-            "Você pode alterar este local nas Configurações -> Downloads."
-        )
-
-    def show_hamburger_menu(self):
-        """Menu principal ≡ do Brave."""
-        menu = QMenu(self)
-
-        act_new_tab = menu.addAction("Nova Guia\tCtrl+T")
-        act_new_tab.triggered.connect(lambda: self.add_new_tab())
-
-        act_new_window = menu.addAction("Nova Janela\tCtrl+N")
-        act_new_window.triggered.connect(self.open_new_window)
-
-        menu.addSeparator()
-
-        bm_menu = menu.addMenu("⭐ Favoritos")
-        act_add_bm = bm_menu.addAction("Adicionar aos Favoritos...\tCtrl+D")
-        act_add_bm.triggered.connect(self.toggle_bookmark_current_page)
-        act_show_bm = bm_menu.addAction("Exibir Barra de Favoritos\tCtrl+Shift+B")
-        act_show_bm.triggered.connect(self.toggle_bookmarks_bar)
-
-        act_ext = menu.addAction("🧩 Extensões")
-        act_ext.triggered.connect(self.open_extensions_settings)
-
-        act_down = menu.addAction("📥 Downloads")
-        act_down.triggered.connect(self.show_downloads_menu)
-
-        menu.addSeparator()
-
-        act_settings = menu.addAction("⚙️ Configurações\tCtrl+,")
-        act_settings.triggered.connect(self.open_settings)
-
-        act_exit = menu.addAction("Sair")
-        act_exit.triggered.connect(self.close)
-
-        menu.exec(self.btn_menu.mapToGlobal(self.btn_menu.rect().bottomRight()))
-
-    def open_new_window(self):
-        new_win = MainWindow()
-        new_win.show()
+    def update_bookmark_icon_state(self, url_str: str):
+        bms = bookmarks_manager.load_bookmarks()
+        if any(b.get("url") == url_str for b in bms):
+            self.btn_bookmark.setText("⭐")
+            self.btn_bookmark.setToolTip("Página Favoritada (Clique para remover)")
+        else:
+            self.btn_bookmark.setText("🔖")
+            self.btn_bookmark.setToolTip("Adicionar aos Favoritos (Ctrl + D)")
 
     def toggle_bookmarks_bar(self):
         self.bookmarks_toolbar.setVisible(not self.bookmarks_toolbar.isVisible())
@@ -820,7 +742,7 @@ class MainWindow(QMainWindow):
         if tab:
             tab.toggle_split()
 
-    def add_new_tab(self, qurl: QUrl = None, label: str = "Nova Aba"):
+    def add_new_tab(self, qurl: QUrl = None, label: str = "Nova Guia"):
         if qurl is None:
             qurl = self.new_tab_url
 
@@ -831,7 +753,7 @@ class MainWindow(QMainWindow):
         tab.loadProgress.connect(self.on_load_progress)
         tab.urlChanged.connect(self.on_url_changed)
         tab.titleChanged.connect(self.on_title_changed)
-        tab.iconChanged.connect(self.on_tab_icon_changed)
+        tab.iconChanged.connect(self.on_icon_changed)
         tab.new_tab_requested.connect(self.add_new_tab)
 
         tab.setUrl(qurl)
@@ -841,39 +763,34 @@ class MainWindow(QMainWindow):
         if self.tabs.count() > 1:
             tab = self.tabs.widget(index)
             self.tabs.removeTab(index)
-            tab.deleteLater()
+            if tab:
+                tab.deleteLater()
         else:
             current = self.current_tab()
             if current:
                 current.setUrl(self.new_tab_url)
 
-    def current_tab(self) -> BrowserTab:
-        return self.tabs.currentWidget()
+    def current_tab(self) -> Optional[BrowserTab]:
+        widget = self.tabs.currentWidget()
+        if isinstance(widget, BrowserTab):
+            return widget
+        return None
 
     def on_tab_changed(self, index: int):
-        # Economia de Memória: Congela abas em segundo plano
         for i in range(self.tabs.count()):
             t = self.tabs.widget(i)
-            if i != index and t:
+            if i != index and isinstance(t, BrowserTab):
                 t.freeze_inactive()
 
         tab = self.current_tab()
         if tab:
             self.update_url_bar(tab.url())
-            self.update_bookmark_button_state(tab.url().toString())
+            self.update_bookmark_icon_state(tab.url().toString())
 
     def on_url_changed(self, qurl: QUrl):
         if self.sender() == self.current_tab():
             self.update_url_bar(qurl)
-            self.update_bookmark_button_state(qurl.toString())
-
-    def on_tab_icon_changed(self, icon: QIcon):
-        sender_tab = self.sender()
-        if sender_tab:
-            index = self.tabs.indexOf(sender_tab)
-            if index != -1 and not icon.isNull():
-                self.tabs.setTabIcon(index, icon)
-                self.favicon_service.save_tab_icon(sender_tab.url().toString(), icon)
+            self.update_bookmark_icon_state(qurl.toString())
 
     def update_url_bar(self, qurl: QUrl):
         if qurl == self.new_tab_url or qurl.toString().startswith("file://"):
@@ -887,7 +804,14 @@ class MainWindow(QMainWindow):
             index = self.tabs.indexOf(sender_tab)
             if index != -1:
                 display_title = title if len(title) <= 18 else title[:16] + ".."
-                self.tabs.setTabText(index, display_title or "Nova Aba")
+                self.tabs.setTabText(index, display_title or "Nova Guia")
+
+    def on_icon_changed(self, icon: QIcon):
+        sender_tab = self.sender()
+        if sender_tab and not icon.isNull():
+            index = self.tabs.indexOf(sender_tab)
+            if index != -1:
+                self.tabs.setTabIcon(index, icon)
 
     def on_load_progress(self, progress: int):
         if self.sender() == self.current_tab():
@@ -898,7 +822,7 @@ class MainWindow(QMainWindow):
                 self.progress_bar.hide()
 
     def on_ad_blocked(self, count: int):
-        self.btn_shield.setToolTip(f"Escudos Brave NT-Shield ({count} rastreadores e anúncios bloqueados)")
+        self.btn_shield.setToolTip(f"Escudos Brave NT-Shield ({count} bloqueados)")
 
     def navigate_to_url(self):
         text = self.url_bar.text().strip()
@@ -937,50 +861,112 @@ class MainWindow(QMainWindow):
         if tab:
             tab.reload()
 
-    def navigate_home(self):
-        tab = self.current_tab()
-        if tab:
-            tab.setUrl(self.new_tab_url)
-
     def purge_ram(self):
-        """Limpa ativamente caches de memória do motor para reduzir RAM."""
         self.profile.clearMemoryCaches()
         for i in range(self.tabs.count()):
             t = self.tabs.widget(i)
-            if t:
+            if isinstance(t, BrowserTab):
                 t.freeze_inactive()
 
-    def open_settings_at_page(self, row: int = 0):
+    def open_settings(self):
         dialog = SettingsDialog(self, self.current_search_engine)
-        if 0 <= row < dialog.sidebar.count():
-            dialog.sidebar.setCurrentRow(row)
         dialog.bookmarks_changed.connect(self.load_bookmarks_bar)
         dialog.search_engine_changed.connect(lambda engine: setattr(self, 'current_search_engine', engine))
         dialog.clear_ram_requested.connect(self.purge_ram)
-        dialog.extensions_changed.connect(self.extension_mgr.reload_extensions_in_profile)
         dialog.exec()
 
-    def open_settings(self):
-        self.open_settings_at_page(0)
+    def show_site_security_info(self):
+        tab = self.current_tab()
+        url = tab.url().toString() if tab else "Página local"
+        is_secure = url.startswith("https://")
+        status = "Conexão Segura (HTTPS)" if is_secure else "Conexão Padrão"
+        QMessageBox.information(
+            self,
+            "Segurança do Site",
+            f"<b>Status:</b> {status}<br>"
+            f"<b>Endereço:</b> {url[:50]}...<br><br>"
+            f"<b>Escudos NT-Shield:</b> Ativos para este domínio."
+        )
 
     def show_shield_menu(self):
         menu = QMenu(self)
-        title_action = menu.addAction(f"🦁 Escudos NT-Shield ({self.shield_interceptor.blocked_count} bloqueados)")
-        title_action.setEnabled(False)
+        menu.addAction(f"🦁 Escudos NT-Shield: Ativos")
+        menu.addAction(f"🛡️ Bloqueados: {self.shield_interceptor.blocked_count} anúncios")
+        menu.addSeparator()
+        action_settings = menu.addAction("Configurações de Proteção...")
+        action_settings.triggered.connect(self.open_settings)
+        menu.exec(self.btn_shield.mapToGlobal(self.btn_shield.rect().bottomRight()))
+
+    def show_extensions_menu(self):
+        menu = QMenu(self)
+        action_manage = menu.addAction("🧩 Gerenciar Extensões...")
+        action_manage.triggered.connect(self.open_settings)
+
+        action_store = menu.addAction("🌐 Obter Extensões (Chrome Web Store)")
+        action_store.triggered.connect(lambda: self.add_new_tab(QUrl("https://chromewebstore.google.com")))
+
+        menu.addSeparator()
+        extensions = load_extensions_config()
+        if not extensions:
+            action_empty = menu.addAction("Nenhuma extensão instalada")
+            action_empty.setEnabled(False)
+        else:
+            for ext in extensions:
+                status = "✓" if ext.get("enabled", True) else "✕"
+                name = ext.get("name", "Extensão")
+                a = menu.addAction(f"{status} {name}")
+                a.triggered.connect(lambda checked, eid=ext.get("id"), cur=ext.get("enabled", True): self.toggle_extension_state(eid, not cur))
+
+        menu.exec(self.btn_extensions.mapToGlobal(self.btn_extensions.rect().bottomRight()))
+
+    def toggle_extension_state(self, ext_id: str, new_state: bool):
+        toggle_extension(ext_id, new_state)
+        self.extension_mgr.reload_extensions_in_profile()
+
+    def show_downloads_menu(self):
+        menu = QMenu(self)
+        action_folder = menu.addAction("📁 Abrir Pasta de Downloads")
+        downloads_dir = os.path.join(os.path.expanduser("~"), "Downloads")
+        action_folder.triggered.connect(lambda: os.startfile(downloads_dir) if os.path.exists(downloads_dir) else None)
+        menu.exec(self.btn_downloads.mapToGlobal(self.btn_downloads.rect().bottomRight()))
+
+    def show_hamburger_menu(self):
+        menu = QMenu(self)
+        action_new_tab = menu.addAction("➕ Nova Guia (Ctrl+T)")
+        action_new_tab.triggered.connect(lambda: self.add_new_tab())
+
+        action_split = menu.addAction("◫ Dividir Aba Atual (Ctrl+Shift+D)")
+        action_split.triggered.connect(self.toggle_split_view)
+
         menu.addSeparator()
 
-        act_status = menu.addAction("✓ Proteção contra anúncios e rastreadores ATIVA")
-        act_status.setEnabled(False)
-        act_audio = menu.addAction("✓ Áudio natural de alta fidelidade (WASAPI) ATIVO")
-        act_audio.setEnabled(False)
-        act_ram = menu.addAction("✓ Otimizador de abas e descarte de RAM ATIVO")
-        act_ram.setEnabled(False)
+        action_bookmarks = menu.addAction("⭐ Barra de Favoritos (Ctrl+Shift+B)")
+        action_bookmarks.triggered.connect(self.toggle_bookmarks_bar)
+
+        action_extensions = menu.addAction("🧩 Extensões...")
+        action_extensions.triggered.connect(self.show_extensions_menu)
 
         menu.addSeparator()
-        act_purge = menu.addAction("🧹 Liberar Memória RAM Agora")
-        act_purge.triggered.connect(self.purge_ram)
 
-        act_settings = menu.addAction("⚙️ Configurações dos Escudos...")
-        act_settings.triggered.connect(lambda: self.open_settings_at_page(3))
+        action_clear_ram = menu.addAction("🧹 Liberar Memória RAM Agora")
+        action_clear_ram.triggered.connect(self.purge_ram)
 
-        menu.exec(self.btn_shield.mapToGlobal(self.btn_shield.rect().bottomLeft()))
+        action_settings = menu.addAction("⚙️ Configurações (Ctrl+,)")
+        action_settings.triggered.connect(self.open_settings)
+
+        menu.addSeparator()
+
+        action_about = menu.addAction("ℹ️ Sobre o NT-Browser")
+        action_about.triggered.connect(self.show_about)
+
+        menu.exec(self.btn_menu.mapToGlobal(self.btn_menu.rect().bottomRight()))
+
+    def show_about(self):
+        QMessageBox.about(
+            self,
+            "Sobre o NT-Browser",
+            "<h3>NT-Browser v2.2</h3>"
+            "<p>Navegador moderno de alto desempenho, ágil e livre de anúncios.</p>"
+            "<p>Design vinho escuro e interface baseada no Brave Browser, sem serviços pesados em segundo plano.</p>"
+            "<p>Desenvolvido por <a href='https://github.com/NataNpg'>NataNpg</a>.</p>"
+        )

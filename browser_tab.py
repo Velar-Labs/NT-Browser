@@ -37,7 +37,7 @@ class SingleWebView(QWebEngineView):
         self.custom_page = NTWebPage(profile, self)
         self.setPage(self.custom_page)
 
-        # Configurações de privacidade, áudio e velocidade
+        # Configurações de alta velocidade, fluidez e áudio limpo
         s = self.settings()
         s.setAttribute(QWebEngineSettings.WebAttribute.JavascriptCanOpenWindows, False)
         s.setAttribute(QWebEngineSettings.WebAttribute.ScrollAnimatorEnabled, True)
@@ -45,42 +45,10 @@ class SingleWebView(QWebEngineView):
         s.setAttribute(QWebEngineSettings.WebAttribute.LocalStorageEnabled, True)
         s.setAttribute(QWebEngineSettings.WebAttribute.DnsPrefetchEnabled, True)
         s.setAttribute(QWebEngineSettings.WebAttribute.PlaybackRequiresUserGesture, False)
+        s.setAttribute(QWebEngineSettings.WebAttribute.WebGLEnabled, True)
+        s.setAttribute(QWebEngineSettings.WebAttribute.Accelerated2dCanvasEnabled, True)
 
         self.custom_page.new_tab_requested.connect(self.new_tab_requested.emit)
-        self.loadFinished.connect(self._on_load_finished)
-
-    def _on_load_finished(self, ok: bool):
-        if ok:
-            # Calibra o áudio de vídeos do YouTube e players HTML5 para manter headroom natural e eliminar distorção
-            js = """
-            (function() {
-                const MAX_HEADROOM = 0.90;
-                function checkAndCalibrate() {
-                    document.querySelectorAll('video, audio').forEach(function(el) {
-                        if (el.volume > MAX_HEADROOM) {
-                            el._ntVolAdjust = true;
-                            el.volume = MAX_HEADROOM;
-                            el._ntVolAdjust = false;
-                        }
-                    });
-                }
-                checkAndCalibrate();
-                ['play', 'playing', 'loadedmetadata', 'volumechange'].forEach(function(evt) {
-                    document.addEventListener(evt, function(e) {
-                        var target = e.target;
-                        if (target && (target.tagName === 'VIDEO' || target.tagName === 'AUDIO')) {
-                            if (!target._ntVolAdjust && target.volume > MAX_HEADROOM) {
-                                target._ntVolAdjust = true;
-                                target.volume = MAX_HEADROOM;
-                                target._ntVolAdjust = false;
-                            }
-                        }
-                    }, true);
-                });
-                setInterval(checkAndCalibrate, 1500);
-            })();
-            """
-            self.page().runJavaScript(js)
 
     def mousePressEvent(self, event):
         super().mousePressEvent(event)
@@ -152,11 +120,10 @@ class BrowserTab(QWidget):
         self.primary_view = SingleWebView(self.profile, self)
         self.splitter.addWidget(self.primary_view)
 
-        # Página Secundária (Lado Direito - criada quando split for acionado)
+        # Página Secundária (Lado Direito)
         self.secondary_view = None
         self.active_view = self.primary_view
 
-        # Conecta sinais da página principal
         self._connect_view_signals(self.primary_view)
 
     def _connect_view_signals(self, view: SingleWebView):
@@ -176,22 +143,19 @@ class BrowserTab(QWidget):
         if self.sender() == self.active_view:
             self.urlChanged.emit(url)
 
-    def _on_sub_icon_changed(self, icon: QIcon):
-        if self.sender() == self.active_view:
-            self.iconChanged.emit(icon)
-
     def _on_sub_title_changed(self, title: str):
         if self.sender() == self.primary_view or not self.is_split:
             self.titleChanged.emit(title)
         elif self.is_split:
             self.titleChanged.emit(f"◫ {title[:12]}...")
 
+    def _on_sub_icon_changed(self, icon: QIcon):
+        if self.sender() == self.active_view:
+            self.iconChanged.emit(icon)
+
     def _on_sub_load_progress(self, progress: int):
         if self.sender() == self.active_view:
             self.loadProgress.emit(progress)
-
-    def icon(self) -> QIcon:
-        return self.active_view.icon()
 
     def toggle_split(self):
         """Ativa ou desativa a divisão da mesma aba em duas telas lado a lado."""
@@ -220,6 +184,7 @@ class BrowserTab(QWidget):
         self.split_bar.show()
         self.active_view = self.secondary_view
         self.urlChanged.emit(self.secondary_view.url())
+        self.iconChanged.emit(self.secondary_view.icon())
 
     def close_split(self):
         """Fecha a tela secundária e retorna para a tela cheia da aba."""
@@ -233,14 +198,17 @@ class BrowserTab(QWidget):
         self.split_bar.hide()
         self.active_view = self.primary_view
         self.urlChanged.emit(self.primary_view.url())
+        self.iconChanged.emit(self.primary_view.icon())
         self.titleChanged.emit(self.primary_view.title())
 
-    # Métodos delegados para o active_view
     def url(self) -> QUrl:
         return self.active_view.url()
 
     def title(self) -> str:
         return self.active_view.title()
+
+    def icon(self) -> QIcon:
+        return self.active_view.icon()
 
     def setUrl(self, qurl: QUrl):
         self.active_view.setUrl(qurl)
@@ -258,7 +226,7 @@ class BrowserTab(QWidget):
         return self.active_view.page()
 
     def freeze_inactive(self):
-        """Otimização de RAM: Congela vídeos mudos e descarrega scripts em segundo plano."""
+        """Pausa vídeos em segundo plano apenas se estiverem mudos, para economizar RAM sem pausar música ativa."""
         js = """
         (function() {
             document.querySelectorAll('video').forEach(v => {
