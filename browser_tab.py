@@ -1,5 +1,6 @@
 import os
 from PyQt6.QtCore import pyqtSignal, QUrl, Qt
+from PyQt6.QtGui import QIcon
 from PyQt6.QtWidgets import (
     QWidget, QHBoxLayout, QVBoxLayout, QSplitter,
     QPushButton, QLabel, QFrame
@@ -36,15 +37,50 @@ class SingleWebView(QWebEngineView):
         self.custom_page = NTWebPage(profile, self)
         self.setPage(self.custom_page)
 
-        # Configurações de privacidade e velocidade
+        # Configurações de privacidade, áudio e velocidade
         s = self.settings()
         s.setAttribute(QWebEngineSettings.WebAttribute.JavascriptCanOpenWindows, False)
         s.setAttribute(QWebEngineSettings.WebAttribute.ScrollAnimatorEnabled, True)
         s.setAttribute(QWebEngineSettings.WebAttribute.FullScreenSupportEnabled, True)
         s.setAttribute(QWebEngineSettings.WebAttribute.LocalStorageEnabled, True)
         s.setAttribute(QWebEngineSettings.WebAttribute.DnsPrefetchEnabled, True)
+        s.setAttribute(QWebEngineSettings.WebAttribute.PlaybackRequiresUserGesture, False)
 
         self.custom_page.new_tab_requested.connect(self.new_tab_requested.emit)
+        self.loadFinished.connect(self._on_load_finished)
+
+    def _on_load_finished(self, ok: bool):
+        if ok:
+            # Calibra o áudio de vídeos do YouTube e players HTML5 para manter headroom natural e eliminar distorção
+            js = """
+            (function() {
+                const MAX_HEADROOM = 0.90;
+                function checkAndCalibrate() {
+                    document.querySelectorAll('video, audio').forEach(function(el) {
+                        if (el.volume > MAX_HEADROOM) {
+                            el._ntVolAdjust = true;
+                            el.volume = MAX_HEADROOM;
+                            el._ntVolAdjust = false;
+                        }
+                    });
+                }
+                checkAndCalibrate();
+                ['play', 'playing', 'loadedmetadata', 'volumechange'].forEach(function(evt) {
+                    document.addEventListener(evt, function(e) {
+                        var target = e.target;
+                        if (target && (target.tagName === 'VIDEO' || target.tagName === 'AUDIO')) {
+                            if (!target._ntVolAdjust && target.volume > MAX_HEADROOM) {
+                                target._ntVolAdjust = true;
+                                target.volume = MAX_HEADROOM;
+                                target._ntVolAdjust = false;
+                            }
+                        }
+                    }, true);
+                });
+                setInterval(checkAndCalibrate, 1500);
+            })();
+            """
+            self.page().runJavaScript(js)
 
     def mousePressEvent(self, event):
         super().mousePressEvent(event)
@@ -57,11 +93,13 @@ class BrowserTab(QWidget):
     Suporta:
     1. Aba normal (1 página).
     2. Aba dividida / Split View (duas páginas lado a lado na mesma aba).
+    3. Sinal de ícone da página para exibir favicon autêntico.
     """
     urlChanged = pyqtSignal(QUrl)
     titleChanged = pyqtSignal(str)
     loadProgress = pyqtSignal(int)
     new_tab_requested = pyqtSignal(QUrl)
+    iconChanged = pyqtSignal(QIcon)
 
     def __init__(self, profile: QWebEngineProfile, new_tab_url: QUrl, parent=None):
         super().__init__(parent)
@@ -76,12 +114,12 @@ class BrowserTab(QWidget):
         # Barra superior do Split View (aparece apenas quando a aba está dividida)
         self.split_bar = QFrame(self)
         self.split_bar.setFixedHeight(28)
-        self.split_bar.setStyleSheet("background-color: #1e212b; border-bottom: 1px solid #2d3345;")
+        self.split_bar.setStyleSheet("background-color: #2b0e16; border-bottom: 1px solid #3d141e;")
         split_layout = QHBoxLayout(self.split_bar)
         split_layout.setContentsMargins(8, 2, 8, 2)
         
         self.split_label = QLabel("◫ Visualização Dividida (2 páginas nesta mesma aba)")
-        self.split_label.setStyleSheet("color: #94a3b8; font-size: 11px; font-weight: 500;")
+        self.split_label.setStyleSheet("color: #cbd5e1; font-size: 11px; font-weight: 500;")
         split_layout.addWidget(self.split_label)
         split_layout.addStretch()
 
@@ -107,7 +145,7 @@ class BrowserTab(QWidget):
         # Divisor horizontal para suportar duas páginas lado a lado
         self.splitter = QSplitter(Qt.Orientation.Horizontal, self)
         self.splitter.setHandleWidth(3)
-        self.splitter.setStyleSheet("QSplitter::handle { background-color: #282c39; }")
+        self.splitter.setStyleSheet("QSplitter::handle { background-color: #38121b; }")
         self.layout.addWidget(self.splitter)
 
         # Página Principal (Lado Esquerdo)
@@ -125,16 +163,22 @@ class BrowserTab(QWidget):
         view.urlChanged.connect(self._on_sub_url_changed)
         view.titleChanged.connect(self._on_sub_title_changed)
         view.loadProgress.connect(self._on_sub_load_progress)
+        view.iconChanged.connect(self._on_sub_icon_changed)
         view.new_tab_requested.connect(self.new_tab_requested.emit)
         view.focused.connect(self._on_view_focused)
 
     def _on_view_focused(self, view):
         self.active_view = view
         self.urlChanged.emit(view.url())
+        self.iconChanged.emit(view.icon())
 
     def _on_sub_url_changed(self, url: QUrl):
         if self.sender() == self.active_view:
             self.urlChanged.emit(url)
+
+    def _on_sub_icon_changed(self, icon: QIcon):
+        if self.sender() == self.active_view:
+            self.iconChanged.emit(icon)
 
     def _on_sub_title_changed(self, title: str):
         if self.sender() == self.primary_view or not self.is_split:
@@ -145,6 +189,9 @@ class BrowserTab(QWidget):
     def _on_sub_load_progress(self, progress: int):
         if self.sender() == self.active_view:
             self.loadProgress.emit(progress)
+
+    def icon(self) -> QIcon:
+        return self.active_view.icon()
 
     def toggle_split(self):
         """Ativa ou desativa a divisão da mesma aba em duas telas lado a lado."""
@@ -166,7 +213,6 @@ class BrowserTab(QWidget):
         self.splitter.addWidget(self.secondary_view)
         self.secondary_view.setUrl(second_url)
 
-        # Distribui 50% para cada lado
         total_width = self.width() if self.width() > 100 else 1000
         self.splitter.setSizes([total_width // 2, total_width // 2])
 
@@ -215,7 +261,6 @@ class BrowserTab(QWidget):
         """Otimização de RAM: Congela vídeos mudos e descarrega scripts em segundo plano."""
         js = """
         (function() {
-            // Pausa vídeos mudos ou em autoplay quando aba for para segundo plano
             document.querySelectorAll('video').forEach(v => {
                 if (!v.paused && v.muted) {
                     v.pause();
