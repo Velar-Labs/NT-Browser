@@ -1,8 +1,16 @@
 import sys
 import os
 
-# Otimizações de flags do Chromium para consumo ultra-baixo de RAM
+# Otimizações profundas de processo e memória do Chromium
+# Limita o número de processos renderers a 2 e desativa o isolamento excessivo por iframe/aba
 CHROMIUM_FLAGS = [
+    "--renderer-process-limit=2",                      # Limita rigorosamente os processos filhos
+    "--process-per-site",                             # Agrupa abas do mesmo site no mesmo processo
+    "--disable-features=AudioServiceOutOfProcess,IsolateOrigins,site-per-process", # Elimina subprocessos desnecessários
+    '--js-flags="--max-old-space-size=256 --optimize-for-size"',                  # Limita heap JavaScript a 256MB e força coleta de lixo
+    "--enable-features=WebContentsDiscarding,TabDiscarding",                      # Ativa descarte de abas ociosas da engine
+    "--disk-cache-size=31457280",                     # Limite de 30MB para cache em disco
+    "--media-cache-size=31457280",                    # Limite de 30MB para cache de mídia
     "--disable-background-networking",
     "--disable-sync",
     "--disable-translate",
@@ -11,8 +19,7 @@ CHROMIUM_FLAGS = [
     "--disable-speech-synthesis-api",
     "--disable-breakpad",
     "--disable-component-update",
-    "--enable-features=NetworkService,NetworkServiceInProcess",
-    "--disk-cache-size=104857600", # Limite razoável de cache em disco (100MB) para não inchar o disco
+    "--enable-low-end-device-mode",                   # Modo econômico de hardware
 ]
 
 os.environ["QTWEBENGINE_CHROMIUM_FLAGS"] = " ".join(CHROMIUM_FLAGS)
@@ -22,7 +29,6 @@ from PyQt6.QtCore import Qt
 from main_window import MainWindow
 
 def main():
-    # Habilita suporte a telas High DPI modernas
     QApplication.setHighDpiScaleFactorRoundingPolicy(
         Qt.HighDpiScaleFactorRoundingPolicy.PassThrough
     )

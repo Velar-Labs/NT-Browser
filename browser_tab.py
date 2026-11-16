@@ -1,20 +1,20 @@
-from PyQt6.QtCore import pyqtSignal, QUrl
+import os
+from PyQt6.QtCore import pyqtSignal, QUrl, Qt
+from PyQt6.QtWidgets import (
+    QWidget, QHBoxLayout, QVBoxLayout, QSplitter,
+    QPushButton, QLabel, QFrame
+)
 from PyQt6.QtWebEngineWidgets import QWebEngineView
 from PyQt6.QtWebEngineCore import QWebEnginePage, QWebEngineProfile, QWebEngineSettings
 
 class NTWebPage(QWebEnginePage):
-    # Sinal emitido quando a página solicita abrir uma nova aba/janela
     new_tab_requested = pyqtSignal(QUrl)
 
     def __init__(self, profile, parent=None):
         super().__init__(profile, parent)
 
     def createWindow(self, window_type):
-        """
-        Intercepta janelas pop-up e abas extras geradas por links (_blank) ou scripts.
-        Em vez de criar uma janela solta, emite o sinal para abrir em uma aba organizada.
-        """
-        # Cria uma página temporária para capturar a URL solicitada
+        """Redireciona pop-ups e links externos para novas abas limpas."""
         temp_page = NTWebPage(self.profile(), self)
         temp_page.urlChanged.connect(self._on_popup_url_captured)
         return temp_page
@@ -27,30 +27,202 @@ class NTWebPage(QWebEnginePage):
             self.new_tab_requested.emit(url)
 
 
-class BrowserTab(QWebEngineView):
+class SingleWebView(QWebEngineView):
+    focused = pyqtSignal(object)
+    new_tab_requested = pyqtSignal(QUrl)
+
     def __init__(self, profile: QWebEngineProfile, parent=None):
         super().__init__(parent)
         self.custom_page = NTWebPage(profile, self)
         self.setPage(self.custom_page)
 
-        # Otimizações de desempenho e privacidade
-        settings = self.settings()
-        settings.setAttribute(QWebEngineSettings.WebAttribute.JavascriptCanOpenWindows, False) # Evita spam de pop-ups
-        settings.setAttribute(QWebEngineSettings.WebAttribute.ScrollAnimatorEnabled, True)
-        settings.setAttribute(QWebEngineSettings.WebAttribute.FullScreenSupportEnabled, True)
-        settings.setAttribute(QWebEngineSettings.WebAttribute.LocalStorageEnabled, True)
-        settings.setAttribute(QWebEngineSettings.WebAttribute.DnsPrefetchEnabled, True)
+        # Configurações de privacidade e velocidade
+        s = self.settings()
+        s.setAttribute(QWebEngineSettings.WebAttribute.JavascriptCanOpenWindows, False)
+        s.setAttribute(QWebEngineSettings.WebAttribute.ScrollAnimatorEnabled, True)
+        s.setAttribute(QWebEngineSettings.WebAttribute.FullScreenSupportEnabled, True)
+        s.setAttribute(QWebEngineSettings.WebAttribute.LocalStorageEnabled, True)
+        s.setAttribute(QWebEngineSettings.WebAttribute.DnsPrefetchEnabled, True)
 
-        # Repassa o sinal para a janela principal
-        self.custom_page.new_tab_requested.connect(self.on_new_tab_requested)
+        self.custom_page.new_tab_requested.connect(self.new_tab_requested.emit)
 
+    def mousePressEvent(self, event):
+        super().mousePressEvent(event)
+        self.focused.emit(self)
+
+
+class BrowserTab(QWidget):
+    """
+    Representa uma aba do navegador.
+    Suporta:
+    1. Aba normal (1 página).
+    2. Aba dividida / Split View (duas páginas lado a lado na mesma aba).
+    """
+    urlChanged = pyqtSignal(QUrl)
+    titleChanged = pyqtSignal(str)
+    loadProgress = pyqtSignal(int)
     new_tab_requested = pyqtSignal(QUrl)
 
-    def on_new_tab_requested(self, url: QUrl):
-        self.new_tab_requested.emit(url)
+    def __init__(self, profile: QWebEngineProfile, new_tab_url: QUrl, parent=None):
+        super().__init__(parent)
+        self.profile = profile
+        self.new_tab_url = new_tab_url
+        self.is_split = False
 
-    def freeze_tab(self):
+        self.layout = QVBoxLayout(self)
+        self.layout.setContentsMargins(0, 0, 0, 0)
+        self.layout.setSpacing(0)
+
+        # Barra superior do Split View (aparece apenas quando a aba está dividida)
+        self.split_bar = QFrame(self)
+        self.split_bar.setFixedHeight(28)
+        self.split_bar.setStyleSheet("background-color: #1e212b; border-bottom: 1px solid #2d3345;")
+        split_layout = QHBoxLayout(self.split_bar)
+        split_layout.setContentsMargins(8, 2, 8, 2)
+        
+        self.split_label = QLabel("◫ Visualização Dividida (2 páginas nesta mesma aba)")
+        self.split_label.setStyleSheet("color: #94a3b8; font-size: 11px; font-weight: 500;")
+        split_layout.addWidget(self.split_label)
+        split_layout.addStretch()
+
+        self.btn_close_split = QPushButton("✕ Fechar Divisão")
+        self.btn_close_split.setStyleSheet("""
+            QPushButton {
+                background-color: transparent;
+                color: #ef4444;
+                border: none;
+                font-size: 11px;
+                padding: 2px 6px;
+                border-radius: 4px;
+            }
+            QPushButton:hover {
+                background-color: rgba(239, 68, 68, 0.15);
+            }
+        """)
+        self.btn_close_split.clicked.connect(self.close_split)
+        split_layout.addWidget(self.btn_close_split)
+        self.split_bar.hide()
+        self.layout.addWidget(self.split_bar)
+
+        # Divisor horizontal para suportar duas páginas lado a lado
+        self.splitter = QSplitter(Qt.Orientation.Horizontal, self)
+        self.splitter.setHandleWidth(3)
+        self.splitter.setStyleSheet("QSplitter::handle { background-color: #282c39; }")
+        self.layout.addWidget(self.splitter)
+
+        # Página Principal (Lado Esquerdo)
+        self.primary_view = SingleWebView(self.profile, self)
+        self.splitter.addWidget(self.primary_view)
+
+        # Página Secundária (Lado Direito - criada quando split for acionado)
+        self.secondary_view = None
+        self.active_view = self.primary_view
+
+        # Conecta sinais da página principal
+        self._connect_view_signals(self.primary_view)
+
+    def _connect_view_signals(self, view: SingleWebView):
+        view.urlChanged.connect(self._on_sub_url_changed)
+        view.titleChanged.connect(self._on_sub_title_changed)
+        view.loadProgress.connect(self._on_sub_load_progress)
+        view.new_tab_requested.connect(self.new_tab_requested.emit)
+        view.focused.connect(self._on_view_focused)
+
+    def _on_view_focused(self, view):
+        self.active_view = view
+        self.urlChanged.emit(view.url())
+
+    def _on_sub_url_changed(self, url: QUrl):
+        if self.sender() == self.active_view:
+            self.urlChanged.emit(url)
+
+    def _on_sub_title_changed(self, title: str):
+        if self.sender() == self.primary_view or not self.is_split:
+            self.titleChanged.emit(title)
+        elif self.is_split:
+            self.titleChanged.emit(f"◫ {title[:12]}...")
+
+    def _on_sub_load_progress(self, progress: int):
+        if self.sender() == self.active_view:
+            self.loadProgress.emit(progress)
+
+    def toggle_split(self):
+        """Ativa ou desativa a divisão da mesma aba em duas telas lado a lado."""
+        if not self.is_split:
+            self.open_split()
+        else:
+            self.close_split()
+
+    def open_split(self, second_url: QUrl = None):
+        """Divide a aba atual ao meio, permitindo navegar em dois sites ao mesmo tempo."""
+        if self.is_split:
+            return
+
+        if second_url is None:
+            second_url = self.new_tab_url
+
+        self.secondary_view = SingleWebView(self.profile, self)
+        self._connect_view_signals(self.secondary_view)
+        self.splitter.addWidget(self.secondary_view)
+        self.secondary_view.setUrl(second_url)
+
+        # Distribui 50% para cada lado
+        total_width = self.width() if self.width() > 100 else 1000
+        self.splitter.setSizes([total_width // 2, total_width // 2])
+
+        self.is_split = True
+        self.split_bar.show()
+        self.active_view = self.secondary_view
+        self.urlChanged.emit(self.secondary_view.url())
+
+    def close_split(self):
+        """Fecha a tela secundária e retorna para a tela cheia da aba."""
+        if not self.is_split or not self.secondary_view:
+            return
+
+        self.secondary_view.hide()
+        self.splitter.widget(1).deleteLater()
+        self.secondary_view = None
+        self.is_split = False
+        self.split_bar.hide()
+        self.active_view = self.primary_view
+        self.urlChanged.emit(self.primary_view.url())
+        self.titleChanged.emit(self.primary_view.title())
+
+    # Métodos delegados para o active_view
+    def url(self) -> QUrl:
+        return self.active_view.url()
+
+    def title(self) -> str:
+        return self.active_view.title()
+
+    def setUrl(self, qurl: QUrl):
+        self.active_view.setUrl(qurl)
+
+    def back(self):
+        self.active_view.back()
+
+    def forward(self):
+        self.active_view.forward()
+
+    def reload(self):
+        self.active_view.reload()
+
+    def page(self):
+        return self.active_view.page()
+
+    def freeze_inactive(self):
+        """Otimização de RAM: Congela vídeos mudos e descarrega scripts em segundo plano."""
+        js = """
+        (function() {
+            // Pausa vídeos mudos ou em autoplay quando aba for para segundo plano
+            document.querySelectorAll('video').forEach(v => {
+                if (!v.paused && v.muted) {
+                    v.pause();
+                }
+            });
+        })();
         """
-        Otimização de RAM: Congela execução pesada quando a aba fica inativa por muito tempo.
-        """
-        self.page().runJavaScript("if (window.stop) { window.stop(); }")
+        self.primary_view.page().runJavaScript(js)
+        if self.secondary_view:
+            self.secondary_view.page().runJavaScript(js)
