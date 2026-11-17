@@ -78,8 +78,12 @@ class SingleWebView(QWidget):
         self.wv.NavigationCompleted += self._on_nav_completed
         self.wv.SourceChanged += self._on_source_changed
 
+        # Inicializa o motor CoreWebView2 assincronamente
+        self.wv.EnsureCoreWebView2Async(None)
+
     def _on_core_init(self, sender, args):
         if not args.IsSuccess:
+            print("[WV2] Falha na inicializacao do CoreWebView2:", args.InitializationException)
             return
         self._init_done = True
         core = self.wv.CoreWebView2
@@ -102,9 +106,20 @@ class SingleWebView(QWidget):
         core.WebResourceRequested += self._on_web_resource_requested
 
         # Título, Favicon e Janelas Novas
-        core.DocumentTitleChanged += self._on_title_changed
-        core.FaviconUriChanged += self._on_favicon_uri_changed
-        core.NewWindowRequested += self._on_new_window_requested
+        try:
+            core.DocumentTitleChanged += self._on_title_changed
+        except Exception:
+            pass
+
+        try:
+            core.FaviconChanged += self._on_favicon_changed
+        except Exception:
+            pass
+
+        try:
+            core.NewWindowRequested += self._on_new_window_requested
+        except Exception:
+            pass
 
         # Se havia navegação pendente antes de terminar o init
         if self._pending_url:
@@ -148,10 +163,10 @@ class SingleWebView(QWidget):
         except Exception:
             pass
 
-    def _on_favicon_uri_changed(self, sender, args):
+    def _on_favicon_changed(self, sender, args):
         try:
             fav_uri = str(self.wv.CoreWebView2.FaviconUri)
-            if fav_uri:
+            if fav_uri and fav_uri != "None":
                 icon = self._favicon_svc.get_favicon(fav_uri)
                 if not icon.isNull():
                     self._current_icon = icon

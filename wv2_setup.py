@@ -1,5 +1,12 @@
 import os
 import sys
+import ctypes
+
+# Garante modo STA (Single-Threaded Apartment) no COM do Windows
+try:
+    ctypes.windll.ole32.CoInitializeEx(None, 2)
+except Exception:
+    pass
 
 _initialized = False
 
@@ -12,7 +19,6 @@ def init_webview2():
     base_dir = os.path.dirname(os.path.abspath(__file__))
     wv2_lib = os.path.join(base_dir, "wv2_lib")
     
-    # Se existir na pasta local wv2_lib, usa local; senão usa do pywebview
     core_dll = os.path.join(wv2_lib, "Microsoft.Web.WebView2.Core.dll")
     winforms_dll = os.path.join(wv2_lib, "Microsoft.Web.WebView2.WinForms.dll")
     runtime_x64 = os.path.join(wv2_lib, "runtimes", "win-x64")
