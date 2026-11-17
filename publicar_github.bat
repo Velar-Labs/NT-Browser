@@ -14,13 +14,10 @@ pause >nul
 echo.
 echo PASSO 2:
 echo Conectando e enviando os arquivos...
-git init
-git add .
-git commit -m "Lancamento do NT-Browser v1.0.0: Navegador ultra-leve com bloqueador nativo de anuncios e pop-ups"
 git branch -M main
 git remote remove origin 2>nul
 git remote add origin https://github.com/NataNpg/NT-Browser.git
-git push -u origin main
+git push -u origin main --force
 
 echo.
 echo ======================================================================
