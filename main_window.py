@@ -428,37 +428,7 @@ class MainWindow(QMainWindow):
                 self.tabs.btn_win_max.setText("□")
         super().changeEvent(event)
 
-    def nativeEvent(self, eventType, message):
-        """Permite redimensionar a janela sem bordas pelas laterais e cantos no Windows."""
-        if eventType == b"windows_generic_MSG":
-            try:
-                msg = ctypes.wintypes.MSG.from_address(message.__int__())
-                if msg.message == WM_NCHITTEST:
-                    x = (msg.lParam & 0xFFFF)
-                    y = ((msg.lParam >> 16) & 0xFFFF)
-                    if x >= 0x8000: x -= 0x10000
-                    if y >= 0x8000: y -= 0x10000
-                    pt = self.mapFromGlobal(QPoint(x, y))
-                    border = 6
-                    w = self.width()
-                    h = self.height()
-                    
-                    left = pt.x() < border
-                    right = pt.x() > w - border
-                    top = pt.y() < border
-                    bottom = pt.y() > h - border
-                    
-                    if top and left: return True, 13
-                    if top and right: return True, 14
-                    if bottom and left: return True, 16
-                    if bottom and right: return True, 17
-                    if left: return True, 10
-                    if right: return True, 11
-                    if top: return True, 12
-                    if bottom: return True, 15
-            except Exception:
-                pass
-        return super().nativeEvent(eventType, message)
+
 
     def init_ui(self):
         # 1. Gerenciador de Abas com Controles de Janela Embutidos

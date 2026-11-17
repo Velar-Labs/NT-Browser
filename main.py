@@ -1,5 +1,6 @@
 import sys
 import os
+import PyQt6.QtWebEngineWidgets  # Inicializa o contexto de OpenGL e WebEngine antes do QApplication
 
 # Gerenciamento de extensões do Chromium
 try:
