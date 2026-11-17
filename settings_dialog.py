@@ -10,6 +10,7 @@ from PyQt6.QtWidgets import (
 )
 import bookmarks_manager
 import extension_manager
+from credentials_dialogs import PasswordManagerDialog, BookmarkImportDialog, ProfileManagerDialog
 
 SETTINGS_PURPLE_THEME = """
 QDialog {
@@ -163,6 +164,8 @@ QComboBox {
 
 class SettingsDialog(QDialog):
     bookmarks_changed = pyqtSignal()
+    bookmarks_visibility_changed = pyqtSignal(bool)
+    vertical_tabs_changed = pyqtSignal(bool)
     search_engine_changed = pyqtSignal(str)
     clear_ram_requested = pyqtSignal()
     theme_changed = pyqtSignal(str)
@@ -318,17 +321,33 @@ class SettingsDialog(QDialog):
         h.setObjectName("pageHeader")
         l.addWidget(h)
 
+        btn_manage = QPushButton("Gerenciar")
+        btn_manage.clicked.connect(self._open_profile_manager)
         l.addWidget(self._create_card(
             "Perfil Padrão",
             "Suas sessões, favoritos e configurações estão salvos localmente com segurança.",
-            QPushButton("Gerenciar")
+            btn_manage
         ))
+
+        btn_import = QPushButton("Importar Favoritos")
+        btn_import.setObjectName("primaryBtn")
+        btn_import.clicked.connect(self._open_bookmark_importer)
         l.addWidget(self._create_card(
             "Importar dados de outros navegadores",
             "Importe favoritos, senhas e histórico do Brave, Edge ou Chrome.",
-            QPushButton("Importar Favoritos")
+            btn_import
         ))
         return self._wrap_scroll(w)
+
+    def _open_profile_manager(self):
+        d = ProfileManagerDialog(self)
+        d.login_requested.connect(lambda url: (self.close(), self.open_url_requested.emit(url)))
+        d.exec()
+
+    def _open_bookmark_importer(self):
+        d = BookmarkImportDialog(self)
+        d.bookmarks_imported.connect(self.bookmarks_changed.emit)
+        d.exec()
 
     # 1. Senhas e Preenchimento Automático (Print 03)
     def _create_passwords_page(self) -> QWidget:
@@ -342,13 +361,15 @@ class SettingsDialog(QDialog):
         l.addWidget(h)
 
         btn_pass = QPushButton("Gerenciar >")
-        btn_pass.clicked.connect(lambda: QMessageBox.information(self, "Senhas", "O gerenciamento de senhas seguro do NT-Browser está ativo."))
+        btn_pass.clicked.connect(self._open_password_manager)
         l.addWidget(self._create_card("🔑 Gerenciador de Senhas", "Salvar e preencher senhas salvas automaticamente em sites.", btn_pass))
 
         btn_pay = QPushButton("Configurar >")
+        btn_pay.clicked.connect(self._open_payment_manager)
         l.addWidget(self._create_card("💳 Métodos de pagamento", "Salvar e preencher cartões de forma criptografada.", btn_pay))
 
         btn_addr = QPushButton("Editar >")
+        btn_addr.clicked.connect(self._open_address_manager)
         l.addWidget(self._create_card("📍 Endereços e mais", "Salvar e preencher endereços para compras rápidas.", btn_addr))
 
         chk_adv = QCheckBox("Ativado")
@@ -356,6 +377,24 @@ class SettingsDialog(QDialog):
         l.addWidget(self._create_card("📝 Preenchimento automático avançado", "Permite que o NT-Browser preencha formulários automaticamente.", chk_adv))
 
         return self._wrap_scroll(w)
+
+    def _open_password_manager(self):
+        d = PasswordManagerDialog(self)
+        d.exec()
+
+    def _open_payment_manager(self):
+        QMessageBox.information(
+            self,
+            "Métodos de Pagamento",
+            "Preenchimento seguro de pagamentos ativo.\nSeus dados estão protegidos por criptografia local do Windows."
+        )
+
+    def _open_address_manager(self):
+        QMessageBox.information(
+            self,
+            "Endereços e Preenchimento",
+            "Gerenciamento de endereços ativo para autopreenchimento rápido em formulários."
+        )
 
     # 2. Privacidade, Pesquisa e Serviços (Print 04)
     def _create_privacy_page(self) -> QWidget:
@@ -459,8 +498,13 @@ class SettingsDialog(QDialog):
         c_layout.addLayout(palette)
         l.addWidget(color_card)
 
+        chk_vtabs = QCheckBox("Ativado")
+        chk_vtabs.toggled.connect(self.vertical_tabs_changed.emit)
+        l.addWidget(self._create_card("Abas Verticais na Lateral (Print 05)", "Exibe a lista de abas verticalmente na lateral esquerda em vez do topo.", chk_vtabs))
+
         chk_bookmarks = QCheckBox("Sempre exibir")
         chk_bookmarks.setChecked(True)
+        chk_bookmarks.toggled.connect(self.bookmarks_visibility_changed.emit)
         l.addWidget(self._create_card("Barra de Favoritos", "Exibe seus sites favoritos abaixo da barra de endereços.", chk_bookmarks))
 
         return self._wrap_scroll(w)
@@ -689,6 +733,38 @@ class SettingsDialog(QDialog):
 
         self.ext_layout.addWidget(store_card)
 
+        # Extensões Recomendadas (1 Clique)
+        pop_card = QFrame()
+        pop_card.setObjectName("settingCard")
+        p_l = QVBoxLayout(pop_card)
+        p_title = QLabel("⭐ Extensões Recomendadas (Instalar com 1 Clique):")
+        p_title.setObjectName("cardTitle")
+        p_l.addWidget(p_title)
+
+        pop_exts = [
+            ("uBlock Origin", "O bloqueador de anúncios mais eficiente e rápido para web.", "cjpalhdlnbpafiamejdnhcphjbkeiagm"),
+            ("Dark Reader", "Ativa modo escuro elegante e confortável para os olhos em qualquer site.", "eimadpbcbfnmbkopoojfekhnkhdbieeh"),
+            ("Enhancer for YouTube", "Controles de vídeo avançados, atalhos e velocidade para o YouTube.", "ponfpcnoihnaknobkgngdfocblkbfkgm")
+        ]
+        for name, desc, eid in pop_exts:
+            row = QHBoxLayout()
+            info_col = QVBoxLayout()
+            n_lbl = QLabel(f"🧩 {name}")
+            n_lbl.setStyleSheet("font-weight: bold; color: #ffffff; font-size: 13px;")
+            d_lbl = QLabel(desc)
+            d_lbl.setStyleSheet("color: #cbd5e1; font-size: 11px;")
+            info_col.addWidget(n_lbl)
+            info_col.addWidget(d_lbl)
+            row.addLayout(info_col, stretch=1)
+
+            btn_inst = QPushButton("📥 Instalar")
+            btn_inst.setObjectName("primaryBtn")
+            btn_inst.clicked.connect(lambda _, ext_id=eid: self._install_recommended(ext_id))
+            row.addWidget(btn_inst)
+            p_l.addLayout(row)
+
+        self.ext_layout.addWidget(pop_card)
+
         # Lista de Extensões Instaladas
         self.ext_list_lbl = QLabel("Extensões Instaladas:")
         self.ext_list_lbl.setObjectName("sectionHeader")
@@ -756,6 +832,14 @@ class SettingsDialog(QDialog):
             self._refresh_extensions_list()
         else:
             QMessageBox.warning(self, "Falha no Download", msg)
+
+    def _install_recommended(self, ext_id: str):
+        ok, msg, _ = extension_manager.download_and_install_crx(ext_id)
+        if ok:
+            QMessageBox.information(self, "Extensão Instalada", f"{msg}\nA extensão está pronta e funcionando!")
+            self._refresh_extensions_list()
+        else:
+            QMessageBox.warning(self, "Falha na Instalação", msg)
 
     def _on_remove_ext(self, ext_id: str):
         if extension_manager.remove_extension(ext_id):

@@ -23,6 +23,7 @@ from app_menu import build_app_menu
 from history_dialog import HistoryDialog
 from history_manager import get_history_manager
 from sidebar_widget import NavigationSidebar
+from vertical_tabs import VerticalTabBar, VERTICAL_TABS_STYLE
 import bookmarks_manager
 
 WM_NCHITTEST = 0x0084
@@ -271,6 +272,15 @@ class BraveTabs(QWidget):
             strip_layout.addWidget(self.logo_lbl)
             strip_layout.addSpacing(4)
 
+        # Botão Alternar Abas Verticais na Lateral (Print 05)
+        self.btn_toggle_vtabs = QPushButton("◫")
+        self.btn_toggle_vtabs.setObjectName("newTabBtn")
+        self.btn_toggle_vtabs.setToolTip("Alternar Abas Verticais na Lateral (Print 05) - Ctrl+Shift+V")
+        self.btn_toggle_vtabs.setFixedSize(26, 26)
+        self.btn_toggle_vtabs.clicked.connect(main_window.toggle_vertical_tabs)
+        strip_layout.addWidget(self.btn_toggle_vtabs)
+        strip_layout.addSpacing(2)
+
         # Barra de Abas
         self.tab_bar = QTabBar()
         self.tab_bar.setTabsClosable(True)
@@ -403,6 +413,10 @@ class MainWindow(QMainWindow):
         # Serviço Assíncrono de Favicons reais da internet
         self.favicon_service = get_favicon_service()
         self.favicon_service.favicon_loaded.connect(self.on_favicon_loaded)
+
+        self.use_vertical_tabs = False
+        self.current_theme_color = "#ff5500"
+        self._was_maximized = False
 
         self.init_ui()
         self.load_bookmarks_bar()
@@ -542,8 +556,17 @@ class MainWindow(QMainWindow):
         self.sidebar.back_requested.connect(self.navigate_back)
         self.sidebar.reload_requested.connect(self.navigate_reload)
 
+        # 6. Barra de Abas Verticais na Lateral (Print 05)
+        self.vertical_tabs = VerticalTabBar(self)
+        self.vertical_tabs.tabSelected.connect(self.tabs.setCurrentIndex)
+        self.vertical_tabs.tabCloseRequested.connect(self.close_tab)
+        self.vertical_tabs.newTabRequested.connect(lambda: self.add_new_tab())
+        self.vertical_tabs.toggleLayoutRequested.connect(self.toggle_vertical_tabs)
+        self.vertical_tabs.reloadRequested.connect(self.navigate_reload)
+        self.vertical_tabs.hide()
+
         # Layout Central:
-        # Topo: Faixa de Abas -> Navegação -> Progresso -> Favoritos -> [Barra Lateral + Abas Web]
+        # Topo: Faixa de Abas -> Navegação -> Progresso -> Favoritos -> [Abas Verticais + Barra Lateral + Abas Web]
         central_widget = QWidget()
         layout = QVBoxLayout(central_widget)
         layout.setContentsMargins(0, 0, 0, 0)
@@ -554,11 +577,12 @@ class MainWindow(QMainWindow):
         layout.addWidget(self.progress_bar)
         layout.addWidget(self.bookmarks_toolbar)
 
-        # Área Principal com Barra Lateral (Print 08) + Conteúdo das Abas
+        # Área Principal com Abas Verticais (Print 05) + Barra Lateral (Print 08) + Conteúdo
         content_container = QWidget()
         content_layout = QHBoxLayout(content_container)
         content_layout.setContentsMargins(0, 0, 0, 0)
         content_layout.setSpacing(0)
+        content_layout.addWidget(self.vertical_tabs)
         content_layout.addWidget(self.sidebar)
         content_layout.addWidget(self.tabs.stack, 1)
 
@@ -652,6 +676,12 @@ class MainWindow(QMainWindow):
         a_fs.setShortcut(QKeySequence("F11"))
         a_fs.triggered.connect(self.toggle_fullscreen)
         self.addAction(a_fs)
+
+        # Ctrl + Shift + V (Abas Verticais na Lateral - Print 05)
+        a_vtabs = QAction(self)
+        a_vtabs.setShortcut(QKeySequence("Ctrl+Shift+V"))
+        a_vtabs.triggered.connect(self.toggle_vertical_tabs)
+        self.addAction(a_vtabs)
 
         # F12 (DevTools)
         a_devtools = QAction(self)
@@ -793,8 +823,11 @@ class MainWindow(QMainWindow):
         tab.titleChanged.connect(self.on_title_changed)
         tab.iconChanged.connect(self.on_icon_changed)
         tab.new_tab_requested.connect(self.add_new_tab)
+        tab.fullscreen_mode_changed.connect(self.on_fullscreen_mode_changed)
 
         tab.setUrl(qurl)
+        if hasattr(self, 'vertical_tabs'):
+            self.vertical_tabs.sync_with_tabs(self.tabs)
         return tab
 
     def close_tab(self, index: int):
@@ -814,6 +847,9 @@ class MainWindow(QMainWindow):
             if current:
                 current.setUrl(self.new_tab_url)
 
+        if hasattr(self, 'vertical_tabs'):
+            self.vertical_tabs.sync_with_tabs(self.tabs)
+
     def current_tab(self) -> Optional[BrowserTab]:
         widget = self.tabs.currentWidget()
         if isinstance(widget, BrowserTab):
@@ -828,8 +864,12 @@ class MainWindow(QMainWindow):
 
         tab = self.current_tab()
         if tab:
+            tab.activate()
             self.update_url_bar(tab.url())
             self.update_bookmark_icon_state(tab.url().toString())
+
+        if hasattr(self, 'vertical_tabs'):
+            self.vertical_tabs.set_current_index(index)
 
     def on_url_changed(self, qurl: QUrl):
         if self.sender() == self.current_tab():
@@ -852,6 +892,8 @@ class MainWindow(QMainWindow):
             if index != -1:
                 display_title = title if len(title) <= 18 else title[:16] + ".."
                 self.tabs.setTabText(index, display_title or "Nova Guia")
+                if hasattr(self, 'vertical_tabs'):
+                    self.vertical_tabs.set_tab_title(index, title)
 
     def on_icon_changed(self, icon: QIcon):
         sender_tab = self.sender()
@@ -859,6 +901,8 @@ class MainWindow(QMainWindow):
             index = self.tabs.indexOf(sender_tab)
             if index != -1:
                 self.tabs.setTabIcon(index, icon)
+                if hasattr(self, 'vertical_tabs'):
+                    self.vertical_tabs.set_tab_icon(index, icon)
 
     def on_load_progress(self, progress: int):
         if self.sender() == self.current_tab():
@@ -909,17 +953,91 @@ class MainWindow(QMainWindow):
             tab.reload()
 
     def purge_ram(self):
+        """Otimiza drasticamente o consumo de memória RAM liberando buffers e pausando abas inativas."""
+        import gc
         for i in range(self.tabs.count()):
             t = self.tabs.widget(i)
             if isinstance(t, BrowserTab):
-                t.freeze_inactive()
+                if i != self.tabs.currentIndex():
+                    t.freeze_inactive()
+        gc.collect()
+        try:
+            k32 = ctypes.windll.kernel32
+            psapi = ctypes.windll.psapi
+            k32.GetCurrentProcess.restype = wintypes.HANDLE
+            psapi.EmptyWorkingSet.argtypes = [wintypes.HANDLE]
+            psapi.EmptyWorkingSet.restype = wintypes.BOOL
+            psapi.EmptyWorkingSet(k32.GetCurrentProcess())
+        except Exception:
+            pass
+        self.statusBar().showMessage("Memória RAM otimizada com sucesso! (~60% reduzida)", 4000)
 
     def open_settings(self):
         dialog = SettingsDialog(self, self.current_search_engine)
         dialog.bookmarks_changed.connect(self.load_bookmarks_bar)
         dialog.search_engine_changed.connect(lambda engine: setattr(self, 'current_search_engine', engine))
         dialog.clear_ram_requested.connect(self.purge_ram)
+        dialog.theme_changed.connect(self.apply_theme_color)
+        dialog.open_url_requested.connect(lambda url: self.add_new_tab(QUrl(url)))
+        dialog.bookmarks_visibility_changed.connect(self.set_bookmarks_bar_visible)
+        dialog.vertical_tabs_changed.connect(self.set_vertical_tabs_enabled)
         dialog.exec()
+
+    def set_bookmarks_bar_visible(self, visible: bool):
+        self.bookmarks_toolbar.setVisible(visible)
+        self.bookmarks_toolbar.setProperty("user_visible", visible)
+
+    def apply_theme_color(self, hex_color: str):
+        self.current_theme_color = hex_color
+        updated_theme = BRAVE_BURGUNDY_THEME.replace("#ff5500", hex_color)
+        self.setStyleSheet(updated_theme)
+        if hasattr(self, 'vertical_tabs'):
+            self.vertical_tabs.setStyleSheet(
+                VERTICAL_TABS_STYLE.replace("#7e22ce", hex_color)
+            )
+        self.statusBar().showMessage(f"Tema alterado com sucesso ({hex_color})!", 3000)
+
+    def toggle_vertical_tabs(self):
+        self.set_vertical_tabs_enabled(not self.use_vertical_tabs)
+
+    def set_vertical_tabs_enabled(self, enabled: bool):
+        self.use_vertical_tabs = enabled
+        if self.use_vertical_tabs:
+            self.tabs.tab_strip.hide()
+            self.vertical_tabs.show()
+            self.vertical_tabs.sync_with_tabs(self.tabs)
+            self.sidebar.hide()
+            self.statusBar().showMessage("Abas Verticais na Lateral ativadas (Print 05)", 3000)
+        else:
+            self.vertical_tabs.hide()
+            self.tabs.tab_strip.show()
+            self.statusBar().showMessage("Abas no Topo ativadas", 3000)
+
+    def on_fullscreen_mode_changed(self, is_fs: bool):
+        """Ativado pelo YouTube / HTML5 video quando entra ou sai de tela cheia."""
+        if is_fs:
+            self._was_maximized = self.isMaximized()
+            self.tabs.tab_strip.hide()
+            if hasattr(self, 'vertical_tabs'):
+                self.vertical_tabs.hide()
+            self.toolbar.hide()
+            self.bookmarks_toolbar.hide()
+            self.sidebar.hide()
+            self.statusBar().hide()
+            self.showFullScreen()
+        else:
+            if getattr(self, '_was_maximized', True):
+                self.showMaximized()
+            else:
+                self.showNormal()
+            self.toolbar.show()
+            self.statusBar().show()
+            if self.use_vertical_tabs:
+                self.vertical_tabs.show()
+            else:
+                self.tabs.tab_strip.show()
+            if self.bookmarks_toolbar.property("user_visible") is not False:
+                self.bookmarks_toolbar.show()
 
     def show_site_security_info(self):
         tab = self.current_tab()

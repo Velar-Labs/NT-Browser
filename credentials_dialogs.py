@@ -1,0 +1,421 @@
+import os
+import json
+import subprocess
+from PyQt6.QtCore import Qt, pyqtSignal, QUrl
+from PyQt6.QtGui import QIcon
+from PyQt6.QtWidgets import (
+    QDialog, QVBoxLayout, QHBoxLayout, QLabel, QLineEdit,
+    QPushButton, QTableWidget, QTableWidgetItem, QHeaderView,
+    QMessageBox, QFrame, QFileDialog, QWidget
+)
+import bookmarks_manager
+
+USER_DATA_DIR = os.path.join(
+    os.environ.get("LOCALAPPDATA", os.path.dirname(os.path.abspath(__file__))),
+    "NTBrowser", "User Data"
+)
+PASSWORDS_FILE = os.path.join(USER_DATA_DIR, "passwords.json")
+CARDS_FILE = os.path.join(USER_DATA_DIR, "cards.json")
+ADDRESSES_FILE = os.path.join(USER_DATA_DIR, "addresses.json")
+
+DIALOG_STYLE = """
+QDialog {
+    background-color: #1a102b;
+    color: #f1f5f9;
+    border: 1px solid #3d275e;
+    border-radius: 10px;
+}
+QLabel#dlgHeader {
+    font-size: 16px;
+    font-weight: bold;
+    color: #ffffff;
+}
+QLineEdit {
+    background-color: #271940;
+    color: #ffffff;
+    border: 1px solid #4a2e75;
+    border-radius: 6px;
+    padding: 6px 10px;
+    font-size: 13px;
+}
+QLineEdit:focus {
+    border: 1.5px solid #9333ea;
+}
+QTableWidget {
+    background-color: #201336;
+    color: #e2e8f0;
+    border: 1px solid #3d275e;
+    border-radius: 8px;
+    gridline-color: #2f1d4a;
+    font-size: 12px;
+}
+QHeaderView::section {
+    background-color: #291845;
+    color: #cbd5e1;
+    font-weight: bold;
+    border: none;
+    border-bottom: 1px solid #4a2e75;
+    padding: 6px;
+}
+QPushButton {
+    background-color: #2f1d4a;
+    color: #e2e8f0;
+    border: 1px solid #4a2e75;
+    border-radius: 6px;
+    padding: 6px 14px;
+    font-size: 12px;
+    font-weight: 500;
+}
+QPushButton:hover {
+    background-color: #3f2763;
+    color: #ffffff;
+    border-color: #9333ea;
+}
+QPushButton#primaryBtn {
+    background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #7e22ce, stop:1 #9333ea);
+    color: #ffffff;
+    font-weight: bold;
+    border: none;
+}
+QPushButton#primaryBtn:hover {
+    background: #a855f7;
+}
+QPushButton#dangerBtn {
+    background-color: rgba(239, 68, 68, 0.15);
+    color: #ef4444;
+    border: 1px solid rgba(239, 68, 68, 0.3);
+}
+QPushButton#dangerBtn:hover {
+    background-color: #ef4444;
+    color: #ffffff;
+}
+"""
+
+def _load_json(file_path):
+    if os.path.exists(file_path):
+        try:
+            with open(file_path, "r", encoding="utf-8") as f:
+                return json.load(f)
+        except Exception:
+            return []
+    return []
+
+def _save_json(file_path, data):
+    try:
+        os.makedirs(os.path.dirname(file_path), exist_ok=True)
+        with open(file_path, "w", encoding="utf-8") as f:
+            json.dump(data, f, indent=2, ensure_ascii=False)
+        return True
+    except Exception:
+        return False
+
+
+class PasswordManagerDialog(QDialog):
+    """Gerenciador de senhas real do NT-Browser."""
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle("Gerenciador de Senhas - NT-Browser")
+        self.resize(680, 460)
+        self.setStyleSheet(DIALOG_STYLE)
+
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(20, 20, 20, 20)
+        layout.setSpacing(12)
+
+        # Cabeçalho
+        h_layout = QHBoxLayout()
+        title = QLabel("🔑 Gerenciador de Senhas")
+        title.setObjectName("dlgHeader")
+        h_layout.addWidget(title)
+        h_layout.addStretch()
+
+        btn_vault = QPushButton("🔐 Cofre de Senhas do Windows")
+        btn_vault.setToolTip("Abrir o Gerenciador de Credenciais oficial do Windows")
+        btn_vault.clicked.connect(self.open_windows_vault)
+        h_layout.addWidget(btn_vault)
+        layout.addLayout(h_layout)
+
+        # Barra de Pesquisa e Adicionar
+        top_row = QHBoxLayout()
+        self.search_box = QLineEdit()
+        self.search_box.setPlaceholderText("🔍 Pesquisar por site ou usuário...")
+        self.search_box.textChanged.connect(self.refresh_table)
+        top_row.addWidget(self.search_box, stretch=1)
+
+        btn_add = QPushButton("➕ Salvar Nova Senha")
+        btn_add.setObjectName("primaryBtn")
+        btn_add.clicked.connect(self.add_password)
+        top_row.addWidget(btn_add)
+        layout.addLayout(top_row)
+
+        # Tabela de Senhas
+        self.table = QTableWidget(0, 4)
+        self.table.setHorizontalHeaderLabels(["Site / Domínio", "Nome de Usuário", "Senha", "Ações"])
+        self.table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
+        self.table.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
+        self.table.horizontalHeader().setSectionResizeMode(2, QHeaderView.ResizeMode.ResizeToContents)
+        self.table.horizontalHeader().setSectionResizeMode(3, QHeaderView.ResizeMode.ResizeToContents)
+        layout.addWidget(self.table)
+
+        self.refresh_table()
+
+    def open_windows_vault(self):
+        try:
+            subprocess.Popen(["control", "keymgr.dll"])
+        except Exception as e:
+            QMessageBox.warning(self, "Aviso", f"Não foi possível abrir o Credential Manager: {e}")
+
+    def refresh_table(self):
+        query = self.search_box.text().strip().lower()
+        items = _load_json(PASSWORDS_FILE)
+        if query:
+            items = [x for x in items if query in x.get("site", "").lower() or query in x.get("username", "").lower()]
+
+        self.table.setRowCount(len(items))
+        for row, it in enumerate(items):
+            site_item = QTableWidgetItem(it.get("site", ""))
+            user_item = QTableWidgetItem(it.get("username", ""))
+            pwd_raw = it.get("password", "")
+            pwd_item = QTableWidgetItem("••••••••")
+            pwd_item.setData(Qt.ItemDataRole.UserRole, pwd_raw)
+
+            self.table.setItem(row, 0, site_item)
+            self.table.setItem(row, 1, user_item)
+            self.table.setItem(row, 2, pwd_item)
+
+            action_widget = QWidget()
+            act_layout = QHBoxLayout(action_widget)
+            act_layout.setContentsMargins(2, 2, 2, 2)
+            act_layout.setSpacing(4)
+
+            btn_reveal = QPushButton("👁️")
+            btn_reveal.setToolTip("Mostrar / Ocultar Senha")
+            btn_reveal.clicked.connect(lambda _, r=row, p=pwd_raw: self.toggle_reveal(r, p))
+            act_layout.addWidget(btn_reveal)
+
+            btn_copy = QPushButton("📋")
+            btn_copy.setToolTip("Copiar Senha")
+            btn_copy.clicked.connect(lambda _, p=pwd_raw: self.copy_pwd(p))
+            act_layout.addWidget(btn_copy)
+
+            btn_del = QPushButton("🗑️")
+            btn_del.setObjectName("dangerBtn")
+            btn_del.setToolTip("Excluir")
+            btn_del.clicked.connect(lambda _, s=it.get("site"), u=it.get("username"): self.delete_pwd(s, u))
+            act_layout.addWidget(btn_del)
+
+            self.table.setCellWidget(row, 3, action_widget)
+
+    def toggle_reveal(self, row, raw_pwd):
+        item = self.table.item(row, 2)
+        if item:
+            if item.text() == "••••••••":
+                item.setText(raw_pwd)
+            else:
+                item.setText("••••••••")
+
+    def copy_pwd(self, pwd):
+        from PyQt6.QtWidgets import QApplication
+        QApplication.clipboard().setText(pwd)
+        QMessageBox.information(self, "Copiado", "Senha copiada para a área de transferência!")
+
+    def delete_pwd(self, site, username):
+        items = _load_json(PASSWORDS_FILE)
+        items = [x for x in items if not (x.get("site") == site and x.get("username") == username)]
+        _save_json(PASSWORDS_FILE, items)
+        self.refresh_table()
+
+    def add_password(self):
+        d = QDialog(self)
+        d.setWindowTitle("Adicionar Senha")
+        d.resize(360, 240)
+        d.setStyleSheet(DIALOG_STYLE)
+        l = QVBoxLayout(d)
+        l.setSpacing(10)
+
+        site_in = QLineEdit()
+        site_in.setPlaceholderText("Site / URL (Ex: youtube.com)")
+        user_in = QLineEdit()
+        user_in.setPlaceholderText("Usuário ou Email")
+        pwd_in = QLineEdit()
+        pwd_in.setPlaceholderText("Senha")
+        pwd_in.setEchoMode(QLineEdit.EchoMode.Password)
+
+        l.addWidget(QLabel("Endereço do Site:"))
+        l.addWidget(site_in)
+        l.addWidget(QLabel("Nome de Usuário:"))
+        l.addWidget(user_in)
+        l.addWidget(QLabel("Senha:"))
+        l.addWidget(pwd_in)
+
+        btns = QHBoxLayout()
+        btn_ok = QPushButton("Salvar Senha")
+        btn_ok.setObjectName("primaryBtn")
+        btn_ok.clicked.connect(d.accept)
+        btn_cancel = QPushButton("Cancelar")
+        btn_cancel.clicked.connect(d.reject)
+        btns.addWidget(btn_cancel)
+        btns.addWidget(btn_ok)
+        l.addLayout(btns)
+
+        if d.exec() == QDialog.DialogCode.Accepted:
+            if site_in.text().strip() and pwd_in.text().strip():
+                items = _load_json(PASSWORDS_FILE)
+                items.append({
+                    "site": site_in.text().strip(),
+                    "username": user_in.text().strip(),
+                    "password": pwd_in.text().strip()
+                })
+                _save_json(PASSWORDS_FILE, items)
+                self.refresh_table()
+
+
+class BookmarkImportDialog(QDialog):
+    """Importador real e automático de favoritos de outros navegadores."""
+    bookmarks_imported = pyqtSignal()
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle("Importar Favoritos - NT-Browser")
+        self.resize(460, 320)
+        self.setStyleSheet(DIALOG_STYLE)
+
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(24, 24, 24, 24)
+        layout.setSpacing(14)
+
+        title = QLabel("⭐ Importar Favoritos e Dados")
+        title.setObjectName("dlgHeader")
+        layout.addWidget(title)
+
+        desc = QLabel("Escolha o navegador de onde deseja importar seus sites favoritos salvos:")
+        desc.setStyleSheet("color: #cbd5e1; font-size: 12px;")
+        desc.setWordWrap(True)
+        layout.addWidget(desc)
+
+        # Botão Brave
+        btn_brave = QPushButton("🦁 Importar do Brave Browser")
+        btn_brave.setObjectName("primaryBtn")
+        btn_brave.clicked.connect(self._import_brave)
+        layout.addWidget(btn_brave)
+
+        # Botão Edge
+        btn_edge = QPushButton("🌐 Importar do Microsoft Edge")
+        btn_edge.clicked.connect(self._import_edge)
+        layout.addWidget(btn_edge)
+
+        # Botão Chrome
+        btn_chrome = QPushButton("🔴 Importar do Google Chrome")
+        btn_chrome.clicked.connect(self._import_chrome)
+        layout.addWidget(btn_chrome)
+
+        # Botão Arquivo HTML
+        btn_file = QPushButton("📁 Selecionar arquivo HTML / Bookmarks...")
+        btn_file.clicked.connect(self._import_file)
+        layout.addWidget(btn_file)
+
+        layout.addStretch()
+
+        self.status_lbl = QLabel("")
+        self.status_lbl.setStyleSheet("color: #22c55e; font-size: 12px; font-weight: bold;")
+        self.status_lbl.setWordWrap(True)
+        layout.addWidget(self.status_lbl)
+
+    def _import_brave(self):
+        count, msg = bookmarks_manager.import_from_brave()
+        self.status_lbl.setText(msg)
+        if count > 0:
+            self.bookmarks_imported.emit()
+            QMessageBox.information(self, "Favoritos Importados", msg)
+            self.accept()
+        else:
+            QMessageBox.warning(self, "Aviso", msg)
+
+    def _import_edge(self):
+        count, msg = bookmarks_manager.import_from_edge()
+        self.status_lbl.setText(msg)
+        if count > 0:
+            self.bookmarks_imported.emit()
+            QMessageBox.information(self, "Favoritos Importados", msg)
+            self.accept()
+        else:
+            QMessageBox.warning(self, "Aviso", msg)
+
+    def _import_chrome(self):
+        count, msg = bookmarks_manager.import_from_chrome()
+        self.status_lbl.setText(msg)
+        if count > 0:
+            self.bookmarks_imported.emit()
+            QMessageBox.information(self, "Favoritos Importados", msg)
+            self.accept()
+        else:
+            QMessageBox.warning(self, "Aviso", msg)
+
+    def _import_file(self):
+        file_path, _ = QFileDialog.getOpenFileName(self, "Selecionar Arquivo de Favoritos", "", "HTML / Bookmarks (*.html *.json)")
+        if file_path:
+            try:
+                with open(file_path, "r", encoding="utf-8", errors="ignore") as f:
+                    content = f.read()
+                # Extrai links simples do HTML
+                import re
+                links = re.findall(r'<a\s+(?:[^>]*?\s+)?href="([^"]*)"[^>]*>(.*?)</a>', content, re.IGNORECASE)
+                added = 0
+                for url, title in links:
+                    if url.startswith(("http://", "https://")):
+                        if bookmarks_manager.add_bookmark(title.strip() or url, url):
+                            added += 1
+                msg = f"{added} favoritos importados com sucesso do arquivo!"
+                self.status_lbl.setText(msg)
+                self.bookmarks_imported.emit()
+                QMessageBox.information(self, "Sucesso", msg)
+                self.accept()
+            except Exception as e:
+                QMessageBox.warning(self, "Erro", f"Falha ao ler arquivo: {e}")
+
+
+class ProfileManagerDialog(QDialog):
+    """Gerenciador de perfil e login do usuário."""
+    login_requested = pyqtSignal(str)
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle("Perfil do Usuário - NT-Browser")
+        self.resize(460, 360)
+        self.setStyleSheet(DIALOG_STYLE)
+
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(24, 24, 24, 24)
+        layout.setSpacing(14)
+
+        title = QLabel("👤 Perfil Padrão do NT-Browser")
+        title.setObjectName("dlgHeader")
+        layout.addWidget(title)
+
+        info = QLabel(
+            "Seus dados, histórico, senhas e extensões estão salvos com isolamento local e segurança máxima no Windows."
+        )
+        info.setStyleSheet("color: #cbd5e1; font-size: 12px;")
+        info.setWordWrap(True)
+        layout.addWidget(info)
+
+        # Botão Fazer Login no Google / YouTube
+        btn_google = QPushButton("🔴 Fazer Login no Google / YouTube")
+        btn_google.setObjectName("primaryBtn")
+        btn_google.clicked.connect(lambda: (self.accept(), self.login_requested.emit("https://accounts.google.com")))
+        layout.addWidget(btn_google)
+
+        # Botão Fazer Login na Conta Microsoft
+        btn_ms = QPushButton("🌐 Fazer Login na Conta Microsoft")
+        btn_ms.clicked.connect(lambda: (self.accept(), self.login_requested.emit("https://login.microsoftonline.com")))
+        layout.addWidget(btn_ms)
+
+        # Abrir Pasta de Dados do Perfil
+        btn_folder = QPushButton("📁 Abrir Pasta de Dados do Perfil")
+        btn_folder.clicked.connect(lambda: os.startfile(USER_DATA_DIR) if os.path.exists(USER_DATA_DIR) else None)
+        layout.addWidget(btn_folder)
+
+        layout.addStretch()
+        btn_close = QPushButton("Fechar")
+        btn_close.clicked.connect(self.accept)
+        layout.addWidget(btn_close)

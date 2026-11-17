@@ -35,6 +35,7 @@ class SingleWebView(QWidget):
     loadProgress = pyqtSignal(int)
     iconChanged = pyqtSignal(QIcon)
     new_tab_requested = pyqtSignal(QUrl)
+    fullscreen_mode_changed = pyqtSignal(bool)
     focused = pyqtSignal(object)
 
     def __init__(self, parent=None):
@@ -55,13 +56,17 @@ class SingleWebView(QWidget):
         os.makedirs(profile_dir, exist_ok=True)
         props.UserDataFolder = profile_dir
         
-        # Argumentos Chromium para velocidade extrema, fluidez 60fps e baixo uso de RAM
+        # Argumentos Chromium para velocidade extrema, fluidez 60fps e mínimo consumo de RAM
         props.AdditionalBrowserArguments = (
             "--autoplay-policy=no-user-gesture-required "
             "--enable-gpu-rasterization "
             "--enable-zero-copy "
+            "--memory-model=low "
+            "--process-per-site "
+            "--renderer-process-limit=4 "
+            "--enable-features=WebContentsDiscarding,TabDiscarding,HighEfficiencyModeAvailable "
             "--disable-features=IsolateOrigins,site-per-process "
-            "--enable-features=WebContentsDiscarding,TabDiscarding"
+            "--js-flags=--max-old-space-size=256"
         )
         self.wv.CreationProperties = props
         self.wv.CreateControl()
@@ -88,7 +93,7 @@ class SingleWebView(QWidget):
         self._init_done = True
         core = self.wv.CoreWebView2
         
-        # Configurações do navegador
+        # Configurações do navegador e User-Agent oficial para permitir login no Google/YouTube
         settings = core.Settings
         settings.IsScriptEnabled = True
         settings.AreDefaultScriptDialogsEnabled = True
@@ -96,6 +101,13 @@ class SingleWebView(QWidget):
         settings.AreDevToolsEnabled = True
         settings.IsStatusBarEnabled = False
         settings.AreHostObjectsAllowed = True
+        try:
+            settings.UserAgent = (
+                "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+                "(KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36 Edg/130.0.0.0"
+            )
+        except Exception:
+            pass
 
         # Injeção do filtro cosmético NT-Shield antes do carregamento do DOM
         cosmetic_js = get_cosmetic_filtering_script()
@@ -126,6 +138,12 @@ class SingleWebView(QWidget):
         except Exception:
             pass
 
+        # Evento nativo de tela cheia do YouTube / HTML5 video
+        try:
+            core.ContainsFullScreenElementChanged += self._on_contains_fullscreen_element_changed
+        except Exception:
+            pass
+
         try:
             from extension_manager import get_extension_manager
             get_extension_manager().register_profile(core.Profile)
@@ -137,6 +155,27 @@ class SingleWebView(QWidget):
             target = self._pending_url
             self._pending_url = None
             self.setUrl(target)
+
+    def _on_contains_fullscreen_element_changed(self, sender, args):
+        try:
+            is_fs = bool(self.wv.CoreWebView2.ContainsFullScreenElement)
+            self.fullscreen_mode_changed.emit(is_fs)
+        except Exception:
+            pass
+
+    def set_low_memory(self, is_low: bool):
+        try:
+            if self._init_done and self.wv.CoreWebView2:
+                import Microsoft.Web.WebView2.Core as Core
+                level = Core.CoreWebView2MemoryUsageTargetLevel.Low if is_low else Core.CoreWebView2MemoryUsageTargetLevel.Normal
+                self.wv.CoreWebView2.MemoryUsageTargetLevel = level
+                if is_low:
+                    self.wv.CoreWebView2.TrySuspendAsync()
+                else:
+                    if self.wv.CoreWebView2.IsSuspended:
+                        self.wv.CoreWebView2.Resume()
+        except Exception:
+            pass
 
     def _on_web_resource_requested(self, sender, args):
         if not self._shield.is_enabled:
@@ -354,6 +393,7 @@ class BrowserTab(QWidget):
     loadProgress = pyqtSignal(int)
     new_tab_requested = pyqtSignal(QUrl)
     iconChanged = pyqtSignal(QIcon)
+    fullscreen_mode_changed = pyqtSignal(bool)
 
     def __init__(self, new_tab_url: QUrl, parent=None):
         super().__init__(parent)
@@ -417,6 +457,7 @@ class BrowserTab(QWidget):
         view.loadProgress.connect(self._on_sub_load_progress)
         view.iconChanged.connect(self._on_sub_icon_changed)
         view.new_tab_requested.connect(self.new_tab_requested.emit)
+        view.fullscreen_mode_changed.connect(self.fullscreen_mode_changed.emit)
         view.focused.connect(self._on_view_focused)
 
     def _on_view_focused(self, view):
@@ -533,7 +574,8 @@ class BrowserTab(QWidget):
             self.active_view.print_page()
 
     def freeze_inactive(self):
-        """Pausa vídeos em segundo plano apenas se estiverem mudos, para economizar RAM."""
+        """Pausa vídeos em segundo plano e reduz prioridade de memória para liberar RAM."""
+        self.primary_view.set_low_memory(True)
         js = """
         (function() {
             document.querySelectorAll('video').forEach(v => {
@@ -545,4 +587,11 @@ class BrowserTab(QWidget):
         """
         self.primary_view.runJavaScript(js)
         if self.secondary_view:
+            self.secondary_view.set_low_memory(True)
             self.secondary_view.runJavaScript(js)
+
+    def activate(self):
+        """Restaura prioridade normal e estado de exibição da aba quando selecionada."""
+        self.primary_view.set_low_memory(False)
+        if self.secondary_view:
+            self.secondary_view.set_low_memory(False)

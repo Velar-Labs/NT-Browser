@@ -148,6 +148,7 @@ def build_app_menu(main_window) -> QMenu:
     _add_action(menu, "🗂️  Nova guia", main_window.add_new_tab, "Ctrl+T")
     _add_action(menu, "🗔  Nova janela", main_window.open_new_window, "Ctrl+N")
     _add_action(menu, "🕵️  Nova janela InPrivate", main_window.open_inprivate_window, "Ctrl+Shift+N")
+    _add_action(menu, "📑  Alternar abas verticais (Print 05)", main_window.toggle_vertical_tabs, "Ctrl+Shift+V")
 
     menu.addSeparator()
 
