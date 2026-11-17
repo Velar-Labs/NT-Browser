@@ -414,12 +414,14 @@ class MainWindow(QMainWindow):
         self.favicon_service = get_favicon_service()
         self.favicon_service.favicon_loaded.connect(self.on_favicon_loaded)
 
-        self.use_vertical_tabs = False
+        self.use_vertical_tabs = True
         self.current_theme_color = "#ff5500"
         self._was_maximized = False
 
         self.init_ui()
         self.load_bookmarks_bar()
+        if self.use_vertical_tabs:
+            self.set_vertical_tabs_enabled(True)
 
     def toggle_maximize(self):
         if self.isMaximized():
@@ -549,21 +551,24 @@ class MainWindow(QMainWindow):
         self.bookmarks_toolbar.setObjectName("bookmarksBar")
         self.bookmarks_toolbar.setMovable(False)
 
-        # 5. Barra Lateral de Navegação (Print 08: WhatsApp, YouTube, SZ.chat, Configurações)
+        # 5. Barra Lateral de Navegação
         self.sidebar = NavigationSidebar(self)
         self.sidebar.open_url_requested.connect(lambda qurl, title: self.add_new_tab(qurl, title))
         self.sidebar.settings_requested.connect(self.open_settings)
         self.sidebar.back_requested.connect(self.navigate_back)
         self.sidebar.reload_requested.connect(self.navigate_reload)
+        self.sidebar.hide()
 
-        # 6. Barra de Abas Verticais na Lateral (Print 05)
+        # 6. Barra de Abas Verticais na Lateral (Print 02)
         self.vertical_tabs = VerticalTabBar(self)
         self.vertical_tabs.tabSelected.connect(self.tabs.setCurrentIndex)
         self.vertical_tabs.tabCloseRequested.connect(self.close_tab)
         self.vertical_tabs.newTabRequested.connect(lambda: self.add_new_tab())
         self.vertical_tabs.toggleLayoutRequested.connect(self.toggle_vertical_tabs)
+        self.vertical_tabs.backRequested.connect(self.navigate_back)
         self.vertical_tabs.reloadRequested.connect(self.navigate_reload)
-        self.vertical_tabs.hide()
+        if not self.use_vertical_tabs:
+            self.vertical_tabs.hide()
 
         # Layout Central:
         # Topo: Faixa de Abas -> Navegação -> Progresso -> Favoritos -> [Abas Verticais + Barra Lateral + Abas Web]

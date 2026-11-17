@@ -742,9 +742,9 @@ class SettingsDialog(QDialog):
         p_l.addWidget(p_title)
 
         pop_exts = [
-            ("uBlock Origin", "O bloqueador de anúncios mais eficiente e rápido para web.", "cjpalhdlnbpafiamejdnhcphjbkeiagm"),
+            ("uBlock Origin Lite", "Bloqueador de anúncios e rastreadores nativo ultra-rápido.", "ddkjiahejlhfcafbddmgiahcphecmpfh"),
             ("Dark Reader", "Ativa modo escuro elegante e confortável para os olhos em qualquer site.", "eimadpbcbfnmbkopoojfekhnkhdbieeh"),
-            ("Enhancer for YouTube", "Controles de vídeo avançados, atalhos e velocidade para o YouTube.", "ponfpcnoihnaknobkgngdfocblkbfkgm")
+            ("Tradutor do Google", "Tradução rápida de páginas completas e textos selecionados.", "aapbdbdomjkkjkaonfhkkikfgjllcleb")
         ]
         for name, desc, eid in pop_exts:
             row = QHBoxLayout()
@@ -802,12 +802,20 @@ class SettingsDialog(QDialog):
             info.addWidget(desc_lbl)
             l.addLayout(info, stretch=1)
 
+            chk_act = QCheckBox("Ativado")
+            chk_act.setChecked(ext.get("enabled", True))
+            chk_act.toggled.connect(lambda checked, eid=ext.get("id"): self._on_toggle_ext(eid, checked))
+            l.addWidget(chk_act)
+
             btn_del = QPushButton("Remover")
             btn_del.setObjectName("dangerBtn")
             btn_del.clicked.connect(lambda _, eid=ext.get("id"): self._on_remove_ext(eid))
             l.addWidget(btn_del)
 
             self.ext_items_container.addWidget(card)
+
+    def _on_toggle_ext(self, ext_id: str, enabled: bool):
+        extension_manager.toggle_extension(ext_id, enabled)
 
     def _on_install_ext_file(self):
         file_path, _ = QFileDialog.getOpenFileName(

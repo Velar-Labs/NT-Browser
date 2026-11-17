@@ -6,7 +6,8 @@ import zipfile
 import io
 import re
 import urllib.request
-from typing import List, Dict, Optional
+import urllib.parse
+from typing import List, Dict, Optional, Tuple
 from PyQt6.QtCore import QObject, pyqtSignal
 
 EXTENSIONS_DIR = os.path.join(
@@ -14,6 +15,12 @@ EXTENSIONS_DIR = os.path.join(
     "NTBrowser", "extensions"
 )
 EXTENSIONS_FILE = os.path.join(EXTENSIONS_DIR, "extensions.json")
+
+# Mapeamento de IDs conhecidos para garantir compatibilidade com MV3
+KNOWN_EXT_MAPPINGS = {
+    # uBlock Origin MV2 -> uBlock Origin Lite MV3
+    "cjpalhdlnbpafiamejdnhcphjbkeiagm": "ddkjiahejlhfcafbddmgiahcphecmpfh",
+}
 
 def load_extensions_config() -> List[Dict]:
     """Carrega a lista de extensões salvas em extensions.json."""
@@ -35,7 +42,31 @@ def save_extensions_config(extensions: List[Dict]) -> bool:
     except Exception:
         return False
 
-def install_extension_from_archive(file_path: str, core_profile=None) -> tuple[bool, str, Optional[Dict]]:
+def _resolve_manifest_string(folder: str, key_or_msg: str) -> str:
+    """Resolve strings localizadas do tipo __MSG_extName__ a partir de _locales."""
+    if not key_or_msg or not key_or_msg.startswith("__MSG_") or not key_or_msg.endswith("__"):
+        return key_or_msg
+
+    token = key_or_msg[6:-2]
+    locales_dir = os.path.join(folder, "_locales")
+    if not os.path.isdir(locales_dir):
+        return token
+
+    # Procura em pt_BR, pt, en_US, en
+    for loc in ["pt_BR", "pt", "en_US", "en"]:
+        msg_file = os.path.join(locales_dir, loc, "messages.json")
+        if os.path.isfile(msg_file):
+            try:
+                with open(msg_file, "r", encoding="utf-8") as f:
+                    data = json.load(f)
+                val = data.get(token, {}).get("message")
+                if val:
+                    return val
+            except Exception:
+                pass
+    return token
+
+def install_extension_from_archive(file_path: str, core_profile=None) -> Tuple[bool, str, Optional[Dict]]:
     """Descompacta e instala uma extensão (.crx ou .zip)."""
     if not os.path.isfile(file_path):
         return False, "Arquivo não encontrado.", None
@@ -56,6 +87,11 @@ def install_extension_from_archive(file_path: str, core_profile=None) -> tuple[b
         with zipfile.ZipFile(io.BytesIO(zip_data)) as zf:
             zf.extractall(dest_folder)
 
+        # Remove a pasta _metadata para evitar rejeição do Chromium em extensões descompactadas
+        meta = os.path.join(dest_folder, "_metadata")
+        if os.path.exists(meta):
+            shutil.rmtree(meta, ignore_errors=True)
+
         manifest_path = os.path.join(dest_folder, "manifest.json")
         if not os.path.exists(manifest_path):
             shutil.rmtree(dest_folder, ignore_errors=True)
@@ -64,9 +100,12 @@ def install_extension_from_archive(file_path: str, core_profile=None) -> tuple[b
         with open(manifest_path, "r", encoding="utf-8", errors="ignore") as f:
             manifest = json.load(f)
 
-        name = manifest.get("name", os.path.basename(file_path))
+        raw_name = manifest.get("name", os.path.basename(file_path))
+        raw_desc = manifest.get("description", "Extensão instalada no NT-Browser")
         version = manifest.get("version", "1.0")
-        description = manifest.get("description", "Extensão instalada no NT-Browser")
+
+        name = _resolve_manifest_string(dest_folder, raw_name)
+        description = _resolve_manifest_string(dest_folder, raw_desc)
 
         ext_info = {
             "id": ext_id,
@@ -78,40 +117,50 @@ def install_extension_from_archive(file_path: str, core_profile=None) -> tuple[b
             "enabled": True
         }
 
-        # Registra no WebView2 nativo se disponível
-        if core_profile:
-            try:
-                core_profile.AddBrowserExtensionAsync(dest_folder)
-            except Exception as e:
-                print(f"[Ext] Erro ao registrar no WebView2: {e}")
+        # Registra nos perfis ativos
+        get_extension_manager().load_extension_into_all_profiles(dest_folder)
 
         # Salva na configuração
         extensions = load_extensions_config()
+        # Se já existia uma versão com mesmo nome, atualiza
+        extensions = [e for e in extensions if e.get("name") != name]
         extensions.append(ext_info)
         save_extensions_config(extensions)
 
-        return True, f"Extensão '{name}' instalada com sucesso!", ext_info
+        return True, f"Extensão '{name}' instalada e ativada com sucesso!", ext_info
     except Exception as e:
         return False, f"Falha ao instalar extensão: {str(e)}", None
 
-def download_and_install_crx(identifier_or_url: str, core_profile=None) -> tuple[bool, str, Optional[Dict]]:
+def download_and_install_crx(identifier_or_url: str, core_profile=None) -> Tuple[bool, str, Optional[Dict]]:
     """
-    Baixa uma extensão do Chrome Web Store ou Edge Add-ons pelo link ou ID de 32 caracteres,
+    Baixa uma extensão do Chrome Web Store usando protocolo oficial CRX3,
     descompacta e registra automaticamente no NT-Browser.
     """
     cleaned = identifier_or_url.strip()
-    # Extrai o ID de 32 caracteres da URL se fornecida
     m = re.search(r'([a-p]{32})', cleaned)
     if not m:
         return False, "ID de extensão inválido (deve conter 32 letras minúsculas ou link da Chrome Web Store).", None
     
     ext_id = m.group(1)
-    crx_url = f"https://clients2.google.com/service/update2/crx?response=redirect&prodversion=130.0.0.0&acceptformat=crx2,crx3&x=id%3D{ext_id}%26uc"
+    # Mapeia para ID moderno se necessário
+    if ext_id in KNOWN_EXT_MAPPINGS:
+        ext_id = KNOWN_EXT_MAPPINGS[ext_id]
+
+    query = urllib.parse.urlencode({
+        "response": "redirect",
+        "prodversion": "130.0.6723.70",
+        "acceptformat": "crx2,crx3",
+        "x": f"id={ext_id}&installsource=ondemand&uc"
+    })
+    crx_url = f"https://clients2.google.com/service/update2/crx?{query}"
     
     try:
         req = urllib.request.Request(
             crx_url,
-            headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36"}
+            headers={
+                "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36",
+                "Referer": "https://chromewebstore.google.com/"
+            }
         )
         temp_dir = os.path.join(EXTENSIONS_DIR, "_temp")
         os.makedirs(temp_dir, exist_ok=True)
@@ -130,7 +179,7 @@ def download_and_install_crx(identifier_or_url: str, core_profile=None) -> tuple
     except Exception as e:
         return False, f"Erro ao baixar extensão: {str(e)}", None
 
-def install_extension_from_folder(folder_path: str, core_profile=None) -> tuple[bool, str, Optional[Dict]]:
+def install_extension_from_folder(folder_path: str, core_profile=None) -> Tuple[bool, str, Optional[Dict]]:
     """Instala uma extensão a partir de uma pasta com manifest.json."""
     if not os.path.isdir(folder_path):
         return False, "Pasta inválida.", None
@@ -140,16 +189,23 @@ def install_extension_from_folder(folder_path: str, core_profile=None) -> tuple[
         return False, "Pasta não contém 'manifest.json'.", None
 
     try:
-        with open(manifest_path, "r", encoding="utf-8", errors="ignore") as f:
-            manifest = json.load(f)
-
         ext_id = str(uuid.uuid4())[:8]
         dest_folder = os.path.join(EXTENSIONS_DIR, ext_id)
         shutil.copytree(folder_path, dest_folder)
 
-        name = manifest.get("name", os.path.basename(folder_path))
+        meta = os.path.join(dest_folder, "_metadata")
+        if os.path.exists(meta):
+            shutil.rmtree(meta, ignore_errors=True)
+
+        with open(os.path.join(dest_folder, "manifest.json"), "r", encoding="utf-8", errors="ignore") as f:
+            manifest = json.load(f)
+
+        raw_name = manifest.get("name", os.path.basename(folder_path))
+        raw_desc = manifest.get("description", "Extensão do usuário")
         version = manifest.get("version", "1.0")
-        description = manifest.get("description", "Extensão do usuário")
+
+        name = _resolve_manifest_string(dest_folder, raw_name)
+        description = _resolve_manifest_string(dest_folder, raw_desc)
 
         ext_info = {
             "id": ext_id,
@@ -161,11 +217,7 @@ def install_extension_from_folder(folder_path: str, core_profile=None) -> tuple[
             "enabled": True
         }
 
-        if core_profile:
-            try:
-                core_profile.AddBrowserExtensionAsync(dest_folder)
-            except Exception as e:
-                print(f"[Ext] Erro ao registrar no WebView2: {e}")
+        get_extension_manager().load_extension_into_all_profiles(dest_folder)
 
         extensions = load_extensions_config()
         extensions.append(ext_info)
@@ -196,11 +248,19 @@ def remove_extension(ext_id: str) -> bool:
 def toggle_extension(ext_id: str, enabled: bool) -> bool:
     """Ativa ou desativa uma extensão."""
     extensions = load_extensions_config()
+    target = None
     for ext in extensions:
         if ext.get("id") == ext_id:
             ext["enabled"] = enabled
-            save_extensions_config(extensions)
-            return True
+            target = ext
+            break
+    if target:
+        save_extensions_config(extensions)
+        if enabled:
+            ext_path = target.get("path")
+            if ext_path and os.path.exists(ext_path):
+                get_extension_manager().load_extension_into_all_profiles(ext_path)
+        return True
     return False
 
 class ExtensionManager(QObject):
@@ -223,9 +283,27 @@ class ExtensionManager(QObject):
                 ext_path = ext.get("path")
                 if ext_path and os.path.exists(ext_path) and os.path.exists(os.path.join(ext_path, "manifest.json")):
                     try:
+                        meta = os.path.join(ext_path, "_metadata")
+                        if os.path.exists(meta):
+                            shutil.rmtree(meta, ignore_errors=True)
                         core_profile.AddBrowserExtensionAsync(ext_path)
                     except Exception as e:
                         print(f"[Ext] Erro ao carregar extensão {ext.get('name')}: {e}")
+
+    def load_extension_into_all_profiles(self, ext_path: str):
+        """Injeta a extensão imediatamente em todos os perfis ativos de abas abertas."""
+        if not ext_path or not os.path.exists(ext_path):
+            return
+        meta = os.path.join(ext_path, "_metadata")
+        if os.path.exists(meta):
+            shutil.rmtree(meta, ignore_errors=True)
+
+        for prof in self.active_profiles:
+            try:
+                prof.AddBrowserExtensionAsync(ext_path)
+            except Exception as e:
+                print(f"[Ext] Erro ao carregar em perfil ativo: {e}")
+        self.extension_changed.emit()
 
     def reload_extensions_in_profile(self):
         self.extension_changed.emit()
