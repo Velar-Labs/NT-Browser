@@ -5,19 +5,29 @@ echo   Compilando NT-Browser (Criando arquivo .exe)
 echo ========================================================
 echo.
 
-python -m pip install PyQt6 PyQt6-WebEngine pyinstaller
+python -m pip install PyQt6 pywebview pythonnet pyinstaller
 
 echo.
-echo Gerando executavel standalone...
+echo Gerando executavel standalone ultra-otimizado...
 pyinstaller --noconfirm NT-Browser.spec
 
 echo.
-echo Verificando dependencias...
+echo Copiando dependencias essenciais...
 if exist "dist\NT-Browser\_internal\PyQt6\" (
     for /f "delims=" %%i in ('python -c "import PyQt6.sip; print(PyQt6.sip.__file__)" 2^>nul') do (
         copy /y "%%i" "dist\NT-Browser\_internal\PyQt6\" >nul 2>&1
     )
 )
+
+if not exist "dist\NT-Browser\wv2_lib" (
+    xcopy /e /i /y "wv2_lib" "dist\NT-Browser\wv2_lib" >nul 2>&1
+)
+
+copy /y "newtab.html" "dist\NT-Browser\" >nul 2>&1
+copy /y "logo.png" "dist\NT-Browser\" >nul 2>&1
+copy /y "logo_256.png" "dist\NT-Browser\" >nul 2>&1
+copy /y "logo.ico" "dist\NT-Browser\" >nul 2>&1
+if exist "bookmarks.json" copy /y "bookmarks.json" "dist\NT-Browser\" >nul 2>&1
 
 echo.
 echo ========================================================

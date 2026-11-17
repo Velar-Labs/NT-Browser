@@ -1,54 +1,248 @@
 import os
-from PyQt6.QtCore import pyqtSignal, QUrl, Qt
+import ctypes
+from typing import Optional
+from urllib.parse import urlparse
+
+from PyQt6.QtCore import pyqtSignal, QUrl, Qt, QTimer
 from PyQt6.QtGui import QIcon
 from PyQt6.QtWidgets import (
     QWidget, QHBoxLayout, QVBoxLayout, QSplitter,
     QPushButton, QLabel, QFrame
 )
-from PyQt6.QtWebEngineWidgets import QWebEngineView
-from PyQt6.QtWebEngineCore import QWebEnginePage, QWebEngineProfile, QWebEngineSettings
 
-class NTWebPage(QWebEnginePage):
+from wv2_setup import init_webview2
+init_webview2()
+
+import System.Windows.Forms as WinForms
+from Microsoft.Web.WebView2.WinForms import WebView2, CoreWebView2CreationProperties
+from Microsoft.Web.WebView2.Core import CoreWebView2WebResourceContext
+from System import Uri, Action
+
+from adblocker import is_ad_request, get_cosmetic_filtering_script, get_nt_shield
+from favicon_service import get_favicon_service
+
+user32 = ctypes.windll.user32
+
+GWL_STYLE = -16
+WS_CHILD = 0x40000000
+WS_VISIBLE = 0x10000000
+WS_CLIPCHILDREN = 0x02000000
+WS_CLIPSIBLINGS = 0x04000000
+
+class SingleWebView(QWidget):
+    urlChanged = pyqtSignal(QUrl)
+    titleChanged = pyqtSignal(str)
+    loadProgress = pyqtSignal(int)
+    iconChanged = pyqtSignal(QIcon)
     new_tab_requested = pyqtSignal(QUrl)
-
-    def __init__(self, profile, parent=None):
-        super().__init__(profile, parent)
-
-    def createWindow(self, window_type):
-        """Redireciona pop-ups e links externos para novas abas limpas."""
-        temp_page = NTWebPage(self.profile(), self)
-        temp_page.urlChanged.connect(self._on_popup_url_captured)
-        return temp_page
-
-    def _on_popup_url_captured(self, url: QUrl):
-        sender = self.sender()
-        if sender:
-            sender.deleteLater()
-        if url.isValid() and not url.isEmpty():
-            self.new_tab_requested.emit(url)
-
-
-class SingleWebView(QWebEngineView):
     focused = pyqtSignal(object)
-    new_tab_requested = pyqtSignal(QUrl)
 
-    def __init__(self, profile: QWebEngineProfile, parent=None):
+    def __init__(self, parent=None):
         super().__init__(parent)
-        self.custom_page = NTWebPage(profile, self)
-        self.setPage(self.custom_page)
+        self._current_title = "Nova Guia"
+        self._current_icon = QIcon()
+        self._shield = get_nt_shield()
+        self._favicon_svc = get_favicon_service()
+        self._init_done = False
+        self._pending_url = None
 
-        # Configurações de alta velocidade, fluidez e áudio limpo
-        s = self.settings()
-        s.setAttribute(QWebEngineSettings.WebAttribute.JavascriptCanOpenWindows, False)
-        s.setAttribute(QWebEngineSettings.WebAttribute.ScrollAnimatorEnabled, True)
-        s.setAttribute(QWebEngineSettings.WebAttribute.FullScreenSupportEnabled, True)
-        s.setAttribute(QWebEngineSettings.WebAttribute.LocalStorageEnabled, True)
-        s.setAttribute(QWebEngineSettings.WebAttribute.DnsPrefetchEnabled, True)
-        s.setAttribute(QWebEngineSettings.WebAttribute.PlaybackRequiresUserGesture, False)
-        s.setAttribute(QWebEngineSettings.WebAttribute.WebGLEnabled, True)
-        s.setAttribute(QWebEngineSettings.WebAttribute.Accelerated2dCanvasEnabled, True)
+        # Cria controle WebView2
+        self.wv = WebView2()
+        props = CoreWebView2CreationProperties()
+        
+        # Pasta de dados compartilhada para cookies, cache e sessões
+        profile_dir = os.path.join(os.environ.get('LOCALAPPDATA', '.'), 'NTBrowser', 'User Data')
+        os.makedirs(profile_dir, exist_ok=True)
+        props.UserDataFolder = profile_dir
+        
+        # Argumentos Chromium para velocidade extrema, fluidez 60fps e baixo uso de RAM
+        props.AdditionalBrowserArguments = (
+            "--autoplay-policy=no-user-gesture-required "
+            "--enable-gpu-rasterization "
+            "--enable-zero-copy "
+            "--disable-features=IsolateOrigins,site-per-process "
+            "--enable-features=WebContentsDiscarding,TabDiscarding"
+        )
+        self.wv.CreationProperties = props
+        self.wv.CreateControl()
 
-        self.custom_page.new_tab_requested.connect(self.new_tab_requested.emit)
+        # Vincula janela Win32 do WebView2 como filha do QWidget
+        container_hwnd = int(self.winId())
+        self.wv_hwnd = int(self.wv.Handle.ToInt64())
+        user32.SetParent(self.wv_hwnd, container_hwnd)
+        user32.SetWindowLongW(self.wv_hwnd, GWL_STYLE, WS_CHILD | WS_VISIBLE | WS_CLIPCHILDREN | WS_CLIPSIBLINGS)
+
+        # Eventos do WebView2
+        self.wv.CoreWebView2InitializationCompleted += self._on_core_init
+        self.wv.NavigationStarting += self._on_nav_starting
+        self.wv.NavigationCompleted += self._on_nav_completed
+        self.wv.SourceChanged += self._on_source_changed
+
+    def _on_core_init(self, sender, args):
+        if not args.IsSuccess:
+            return
+        self._init_done = True
+        core = self.wv.CoreWebView2
+        
+        # Configurações do navegador
+        settings = core.Settings
+        settings.IsScriptEnabled = True
+        settings.AreDefaultScriptDialogsEnabled = True
+        settings.IsWebMessageEnabled = True
+        settings.AreDevToolsEnabled = True
+        settings.IsStatusBarEnabled = False
+        settings.AreHostObjectsAllowed = True
+
+        # Injeção do filtro cosmético NT-Shield antes do carregamento do DOM
+        cosmetic_js = get_cosmetic_filtering_script()
+        core.AddScriptToExecuteOnDocumentCreatedAsync(cosmetic_js)
+
+        # Filtro de rede para bloqueio de anúncios e rastreadores (NT-Shield)
+        core.AddWebResourceRequestedFilter("*", CoreWebView2WebResourceContext.All)
+        core.WebResourceRequested += self._on_web_resource_requested
+
+        # Título, Favicon e Janelas Novas
+        core.DocumentTitleChanged += self._on_title_changed
+        core.FaviconUriChanged += self._on_favicon_uri_changed
+        core.NewWindowRequested += self._on_new_window_requested
+
+        # Se havia navegação pendente antes de terminar o init
+        if self._pending_url:
+            target = self._pending_url
+            self._pending_url = None
+            self.setUrl(target)
+
+    def _on_web_resource_requested(self, sender, args):
+        if not self._shield.is_enabled:
+            return
+        uri = str(args.Request.Uri)
+        if is_ad_request(uri):
+            # Bloqueia a requisição de anúncio imediatamente
+            response = self.wv.CoreWebView2.Environment.CreateWebResourceResponse(None, 403, "Blocked by NT-Shield", "")
+            args.Response = response
+            self._shield.increment_blocked()
+
+    def _on_new_window_requested(self, sender, args):
+        # Bloqueia abertura de janelas pop-up soltas e abre como nova aba limpa
+        args.Handled = True
+        new_url = str(args.Uri)
+        if new_url and not is_ad_request(new_url):
+            self.new_tab_requested.emit(QUrl(new_url))
+
+    def _on_nav_starting(self, sender, args):
+        self.loadProgress.emit(25)
+
+    def _on_nav_completed(self, sender, args):
+        self.loadProgress.emit(100)
+
+    def _on_source_changed(self, sender, args):
+        current_url = str(self.wv.Source)
+        self.urlChanged.emit(QUrl(current_url))
+
+    def _on_title_changed(self, sender, args):
+        try:
+            t = self.wv.CoreWebView2.DocumentTitle
+            if t:
+                self._current_title = str(t)
+                self.titleChanged.emit(self._current_title)
+        except Exception:
+            pass
+
+    def _on_favicon_uri_changed(self, sender, args):
+        try:
+            fav_uri = str(self.wv.CoreWebView2.FaviconUri)
+            if fav_uri:
+                icon = self._favicon_svc.get_favicon(fav_uri)
+                if not icon.isNull():
+                    self._current_icon = icon
+                    self.iconChanged.emit(icon)
+        except Exception:
+            pass
+
+    def setUrl(self, qurl_or_str):
+        if isinstance(qurl_or_str, QUrl):
+            target = qurl_or_str.toString()
+        else:
+            target = str(qurl_or_str)
+
+        if not target.startswith("http://") and not target.startswith("https://") and not target.startswith("file:///"):
+            target = "https://" + target
+
+        if not self._init_done:
+            self._pending_url = target
+            return
+
+        self.wv.Source = Uri(target)
+
+    def url(self) -> QUrl:
+        try:
+            if self.wv.Source is not None:
+                src = str(self.wv.Source)
+                if src and src != "None":
+                    return QUrl(src)
+            if self._pending_url:
+                return QUrl(self._pending_url)
+        except Exception:
+            pass
+        return QUrl("")
+
+    def title(self) -> str:
+        return self._current_title
+
+    def icon(self) -> QIcon:
+        return self._current_icon
+
+    def back(self):
+        try:
+            if self.wv.CanGoBack:
+                self.wv.GoBack()
+        except Exception:
+            pass
+
+    def forward(self):
+        try:
+            if self.wv.CanGoForward:
+                self.wv.GoForward()
+        except Exception:
+            pass
+
+    def reload(self):
+        try:
+            self.wv.Reload()
+        except Exception:
+            pass
+
+    def stop(self):
+        try:
+            self.wv.Stop()
+        except Exception:
+            pass
+
+    def runJavaScript(self, script: str):
+        try:
+            if self._init_done and self.wv.CoreWebView2:
+                self.wv.CoreWebView2.ExecuteScriptAsync(script)
+        except Exception:
+            pass
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        w = self.width()
+        h = self.height()
+        if w > 0 and h > 0:
+            user32.MoveWindow(self.wv_hwnd, 0, 0, w, h, True)
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        user32.ShowWindow(self.wv_hwnd, 5) # SW_SHOW
+        w = self.width()
+        h = self.height()
+        if w > 0 and h > 0:
+            user32.MoveWindow(self.wv_hwnd, 0, 0, w, h, True)
+
+    def hideEvent(self, event):
+        super().hideEvent(event)
+        user32.ShowWindow(self.wv_hwnd, 0) # SW_HIDE
 
     def mousePressEvent(self, event):
         super().mousePressEvent(event)
@@ -57,11 +251,11 @@ class SingleWebView(QWebEngineView):
 
 class BrowserTab(QWidget):
     """
-    Representa uma aba do navegador.
+    Representa uma aba do NT-Browser.
     Suporta:
-    1. Aba normal (1 página).
+    1. Aba normal (1 página ultrarrápida com WebView2 nativo).
     2. Aba dividida / Split View (duas páginas lado a lado na mesma aba).
-    3. Sinal de ícone da página para exibir favicon autêntico.
+    3. Sinal de ícone e título atualizados em tempo real.
     """
     urlChanged = pyqtSignal(QUrl)
     titleChanged = pyqtSignal(str)
@@ -69,9 +263,8 @@ class BrowserTab(QWidget):
     new_tab_requested = pyqtSignal(QUrl)
     iconChanged = pyqtSignal(QIcon)
 
-    def __init__(self, profile: QWebEngineProfile, new_tab_url: QUrl, parent=None):
+    def __init__(self, new_tab_url: QUrl, parent=None):
         super().__init__(parent)
-        self.profile = profile
         self.new_tab_url = new_tab_url
         self.is_split = False
 
@@ -117,7 +310,7 @@ class BrowserTab(QWidget):
         self.layout.addWidget(self.splitter)
 
         # Página Principal (Lado Esquerdo)
-        self.primary_view = SingleWebView(self.profile, self)
+        self.primary_view = SingleWebView(self)
         self.splitter.addWidget(self.primary_view)
 
         # Página Secundária (Lado Direito)
@@ -172,7 +365,7 @@ class BrowserTab(QWidget):
         if second_url is None:
             second_url = self.new_tab_url
 
-        self.secondary_view = SingleWebView(self.profile, self)
+        self.secondary_view = SingleWebView(self)
         self._connect_view_signals(self.secondary_view)
         self.splitter.addWidget(self.secondary_view)
         self.secondary_view.setUrl(second_url)
@@ -222,11 +415,8 @@ class BrowserTab(QWidget):
     def reload(self):
         self.active_view.reload()
 
-    def page(self):
-        return self.active_view.page()
-
     def freeze_inactive(self):
-        """Pausa vídeos em segundo plano apenas se estiverem mudos, para economizar RAM sem pausar música ativa."""
+        """Pausa vídeos em segundo plano apenas se estiverem mudos, para economizar RAM."""
         js = """
         (function() {
             document.querySelectorAll('video').forEach(v => {
@@ -236,6 +426,6 @@ class BrowserTab(QWidget):
             });
         })();
         """
-        self.primary_view.page().runJavaScript(js)
+        self.primary_view.runJavaScript(js)
         if self.secondary_view:
-            self.secondary_view.page().runJavaScript(js)
+            self.secondary_view.runJavaScript(js)

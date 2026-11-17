@@ -10,9 +10,8 @@ from PyQt6.QtWidgets import (
     QMessageBox, QDialog, QMenu, QToolButton, QScrollArea, QFileDialog,
     QTabBar, QStackedWidget
 )
-from PyQt6.QtWebEngineCore import QWebEngineProfile, QWebEngineScript
 from browser_tab import BrowserTab
-from adblocker import NTShieldInterceptor, get_cosmetic_filtering_script
+from adblocker import get_nt_shield
 from settings_dialog import SettingsDialog
 from favicon_service import get_favicon_service
 from extension_manager import (
@@ -388,21 +387,12 @@ class MainWindow(QMainWindow):
         if os.path.exists(logo_path):
             self.setWindowIcon(QIcon(logo_path))
 
-        # Configura Perfil de Navegação Otimizado
-        self.profile = QWebEngineProfile.defaultProfile()
-        self.profile.setHttpUserAgent(
-            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
-            "(KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36 NT-Browser/2.2"
-        )
-
         # Configura o Bloqueador de Anúncios e Pop-ups (NT-Shield)
-        self.shield_interceptor = NTShieldInterceptor(self)
-        self.shield_interceptor.set_stats_listener(self.on_ad_blocked)
-        self.profile.setUrlRequestInterceptor(self.shield_interceptor)
-        self.profile.scripts().insert(get_cosmetic_filtering_script())
+        self.shield = get_nt_shield()
+        self.shield.blocked_count_changed.connect(self.on_ad_blocked)
 
         # Gerenciador de Extensões do Usuário
-        self.extension_mgr = ExtensionManager(self.profile, self)
+        self.extension_mgr = ExtensionManager(parent=self)
         self.extension_mgr.reload_extensions_in_profile()
 
         # Serviço Assíncrono de Favicons reais da internet
@@ -716,7 +706,7 @@ class MainWindow(QMainWindow):
         if qurl is None:
             qurl = self.new_tab_url
 
-        tab = BrowserTab(self.profile, self.new_tab_url, self)
+        tab = BrowserTab(self.new_tab_url, self)
         index = self.tabs.addTab(tab, label)
         self.tabs.setCurrentIndex(index)
 
@@ -832,7 +822,6 @@ class MainWindow(QMainWindow):
             tab.reload()
 
     def purge_ram(self):
-        self.profile.clearMemoryCaches()
         for i in range(self.tabs.count()):
             t = self.tabs.widget(i)
             if isinstance(t, BrowserTab):
@@ -861,7 +850,7 @@ class MainWindow(QMainWindow):
     def show_shield_menu(self):
         menu = QMenu(self)
         menu.addAction(f"🦁 Escudos NT-Shield: Ativos")
-        menu.addAction(f"🛡️ Bloqueados: {self.shield_interceptor.blocked_count} anúncios")
+        menu.addAction(f"🛡️ Bloqueados: {self.shield.blocked_count} anúncios")
         menu.addSeparator()
         action_settings = menu.addAction("Configurações de Proteção...")
         action_settings.triggered.connect(self.open_settings)

@@ -336,6 +336,26 @@
         }
         updateTime();
         setInterval(updateTime, 1000);
+
+        // Tratamento inteligente da busca na Nova Guia
+        const searchForm = document.querySelector('form.search-box');
+        if (searchForm) {
+            searchForm.addEventListener('submit', function(e) {
+                const input = document.querySelector('input.search-input');
+                const val = (input ? input.value : '').trim();
+                if (!val) {
+                    e.preventDefault();
+                    return;
+                }
+                if (/^[a-zA-Z0-9-]+\.[a-zA-Z]{2,}(\/.*)?$/.test(val)) {
+                    e.preventDefault();
+                    window.location.href = 'https://' + val;
+                } else if (val.startsWith('http://') || val.startsWith('https://')) {
+                    e.preventDefault();
+                    window.location.href = val;
+                }
+            });
+        }
     </script>
 </body>
 </html>

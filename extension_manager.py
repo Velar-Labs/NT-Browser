@@ -164,39 +164,38 @@ def remove_extension(ext_id: str) -> bool:
     return False
 
 class ExtensionManager(QObject):
-    """Gerencia a injeção em tempo de execução de extensões e user scripts no QWebEngineProfile."""
+    """Gerencia a lista e configurações de extensões do usuário."""
     extension_changed = pyqtSignal()
 
-    def __init__(self, profile: QWebEngineProfile, parent=None):
+    def __init__(self, profile=None, parent=None):
         super().__init__(parent)
         self.profile = profile
-        self.active_scripts: List[QWebEngineScript] = []
+        self.active_scripts = []
 
     def reload_extensions_in_profile(self):
-        """Atualiza todos os scripts e extensões injetados no perfil web."""
-        # 1. Remove scripts previamente inseridos por este gerenciador
-        profile_scripts = self.profile.scripts()
-        for script in self.active_scripts:
-            try:
-                profile_scripts.remove(script)
-            except Exception:
-                pass
-        self.active_scripts.clear()
+        """Atualiza a lista de extensões ativas."""
+        if self.profile:
+            profile_scripts = self.profile.scripts()
+            for script in self.active_scripts:
+                try:
+                    profile_scripts.remove(script)
+                except Exception:
+                    pass
+            self.active_scripts.clear()
 
-        # 2. Carrega extensões ativas do arquivo
-        extensions = load_extensions_config()
-        for ext in extensions:
-            if not ext.get("enabled", True):
-                continue
+            extensions = load_extensions_config()
+            for ext in extensions:
+                if not ext.get("enabled", True):
+                    continue
 
-            ext_path = ext.get("path")
-            if not ext_path or not os.path.exists(ext_path):
-                continue
+                ext_path = ext.get("path")
+                if not ext_path or not os.path.exists(ext_path):
+                    continue
 
-            if ext.get("type") == "unpacked":
-                self._inject_unpacked_extension(ext)
-            elif ext.get("type") == "userscript":
-                self._inject_userscript(ext)
+                if ext.get("type") == "unpacked":
+                    self._inject_unpacked_extension(ext)
+                elif ext.get("type") == "userscript":
+                    self._inject_userscript(ext)
 
         self.extension_changed.emit()
 
