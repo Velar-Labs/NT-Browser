@@ -22,7 +22,6 @@ from extension_manager import (
 from app_menu import build_app_menu
 from history_dialog import HistoryDialog
 from history_manager import get_history_manager
-from sidebar_widget import NavigationSidebar
 from vertical_tabs import VerticalTabBar, VERTICAL_TABS_STYLE
 import bookmarks_manager
 
@@ -217,6 +216,188 @@ QMenu::separator {
 }
 """
 
+LIGHT_THEME = """
+QMainWindow {
+    background-color: #ffffff;
+}
+
+/* Faixa de Abas no Topo (Modo Claro) */
+QWidget#tabStrip {
+    background-color: #f1f5f9;
+    border-bottom: 1px solid #e2e8f0;
+}
+QTabBar {
+    background-color: transparent;
+    qproperty-drawBase: 0;
+}
+QTabBar::tab {
+    background-color: #e2e8f0;
+    color: #475569;
+    border: 1px solid #cbd5e1;
+    border-bottom: none;
+    border-top-left-radius: 8px;
+    border-top-right-radius: 8px;
+    padding: 7px 16px;
+    min-width: 120px;
+    max-width: 210px;
+    margin-right: 3px;
+    font-size: 12px;
+}
+QTabBar::tab:selected {
+    background-color: #ffffff;
+    color: #0f172a;
+    border-color: #cbd5e1;
+    border-bottom: 2px solid #0284c7;
+    font-weight: 600;
+}
+QTabBar::tab:hover:!selected {
+    background-color: #f8fafc;
+    color: #1e293b;
+}
+QPushButton#newTabBtn {
+    background-color: transparent;
+    color: #475569;
+    border: none;
+    border-radius: 13px;
+    font-size: 16px;
+    font-weight: bold;
+    padding: 0px;
+}
+QPushButton#newTabBtn:hover {
+    background-color: rgba(0, 0, 0, 0.08);
+    color: #0f172a;
+}
+
+/* Botões de Janela */
+QPushButton#winBtnMin, QPushButton#winBtnMax {
+    background-color: transparent;
+    color: #475569;
+    border: none;
+    font-size: 13px;
+    font-weight: bold;
+}
+QPushButton#winBtnMin:hover, QPushButton#winBtnMax:hover {
+    background-color: rgba(0, 0, 0, 0.08);
+    color: #0f172a;
+}
+QPushButton#winBtnClose {
+    background-color: transparent;
+    color: #475569;
+    border: none;
+    font-size: 13px;
+}
+QPushButton#winBtnClose:hover {
+    background-color: #e81123;
+    color: #ffffff;
+}
+
+/* Barra de Navegação Superior (Modo Claro) */
+QToolBar#navBar, QWidget#navBar {
+    background: #ffffff;
+    border-bottom: 1px solid #e2e8f0;
+    padding: 4px 8px;
+    spacing: 6px;
+}
+
+/* Barra de Favoritos */
+QToolBar#bookmarksBar, QWidget#bookmarksBar {
+    background-color: #f8fafc;
+    border-bottom: 1px solid #e2e8f0;
+    padding: 3px 8px;
+    spacing: 5px;
+}
+QToolBar QPushButton, QToolBar QToolButton {
+    background-color: transparent;
+    color: #334155;
+    border: none;
+    border-radius: 6px;
+    padding: 5px 8px;
+    font-size: 13px;
+    font-weight: 500;
+}
+QToolBar QPushButton:hover, QToolBar QToolButton:hover {
+    background-color: rgba(0, 0, 0, 0.06);
+    color: #0f172a;
+}
+QToolBar QPushButton:pressed, QToolBar QToolButton:pressed {
+    background-color: rgba(0, 0, 0, 0.12);
+}
+
+/* Barra de Endereços Arredondada (Omnibox Claro) */
+QLineEdit#urlBar {
+    background-color: #f8fafc;
+    color: #0f172a;
+    border: 1px solid #cbd5e1;
+    border-radius: 16px;
+    padding: 6px 14px;
+    font-size: 13px;
+    selection-background-color: #0284c7;
+}
+QLineEdit#urlBar:focus {
+    border: 1.5px solid #0284c7;
+    background-color: #ffffff;
+}
+
+QProgressBar {
+    background-color: transparent;
+    border: none;
+    height: 2px;
+}
+QProgressBar::chunk {
+    background-color: #0284c7;
+}
+
+QPushButton#shieldBtn {
+    background-color: transparent;
+    color: #ea580c;
+    border: 1px solid rgba(234, 88, 12, 0.3);
+    border-radius: 6px;
+    font-weight: bold;
+    padding: 4px 8px;
+    font-size: 13px;
+}
+QPushButton#shieldBtn:hover {
+    background-color: rgba(234, 88, 12, 0.12);
+}
+QPushButton#extensionsBtn {
+    background-color: transparent;
+    color: #334155;
+    border-radius: 6px;
+    padding: 4px 8px;
+    font-size: 13px;
+}
+QPushButton#extensionsBtn:hover {
+    background-color: rgba(0, 0, 0, 0.06);
+}
+QPushButton#bookmarkBtn {
+    font-size: 14px;
+    padding: 5px 8px;
+    border-radius: 6px;
+}
+
+QMenu {
+    background-color: #ffffff;
+    color: #0f172a;
+    border: 1px solid #cbd5e1;
+    padding: 4px;
+    border-radius: 6px;
+}
+QMenu::item {
+    padding: 6px 20px;
+    border-radius: 4px;
+    font-size: 12px;
+}
+QMenu::item:selected {
+    background-color: #0284c7;
+    color: #ffffff;
+}
+QMenu::separator {
+    height: 1px;
+    background-color: #e2e8f0;
+    margin: 4px 8px;
+}
+"""
+
 class DraggableTabStrip(QWidget):
     """Faixa de abas que permite arrastar e maximizar a janela sem borda ao clicar no espaço vazio."""
     def __init__(self, window, parent=None):
@@ -394,8 +575,9 @@ class MainWindow(QMainWindow):
         self.setStyleSheet(BRAVE_BURGUNDY_THEME)
 
         self.current_search_engine = "DuckDuckGo"
+        self.current_theme_mode = "dark"
+        self.new_tab_url = QUrl("https://newtab/newtab.html")
         base_dir = os.path.dirname(os.path.abspath(__file__))
-        self.new_tab_url = QUrl.fromLocalFile(os.path.join(base_dir, "newtab.html"))
 
         # Configura Ícone Oficial da Janela
         logo_path = os.path.join(base_dir, "logo.png")
@@ -465,9 +647,9 @@ class MainWindow(QMainWindow):
         self.toolbar.setObjectName("navBar")
         self.toolbar.setMovable(False)
 
-        # Painel Lateral (Print 08)
+        # Botão Alternar / Recolher Abas Verticais (Print 03 e Print 10)
         self.btn_side_panel = QPushButton("◨")
-        self.btn_side_panel.setToolTip("Alternar Barra Lateral de Atalhos")
+        self.btn_side_panel.setToolTip("Recolher / Expandir Abas Verticais")
         self.btn_side_panel.clicked.connect(self.toggle_sidebar)
         self.toolbar.addWidget(self.btn_side_panel)
 
@@ -589,27 +771,17 @@ class MainWindow(QMainWindow):
         self.bookmarks_toolbar.setObjectName("bookmarksBar")
         self.bookmarks_toolbar.setMovable(False)
 
-        # 5. Barra Lateral de Navegação
-        self.sidebar = NavigationSidebar(self)
-        self.sidebar.open_url_requested.connect(lambda qurl, title: self.add_new_tab(qurl, title))
-        self.sidebar.settings_requested.connect(self.open_settings)
-        self.sidebar.back_requested.connect(self.navigate_back)
-        self.sidebar.reload_requested.connect(self.navigate_reload)
-        self.sidebar.hide()
-
-        # 6. Barra de Abas Verticais na Lateral (Print 02)
+        # 5. Barra de Abas Verticais na Lateral (Print 03 e Print 10)
         self.vertical_tabs = VerticalTabBar(self)
         self.vertical_tabs.tabSelected.connect(self.tabs.setCurrentIndex)
         self.vertical_tabs.tabCloseRequested.connect(self.close_tab)
         self.vertical_tabs.newTabRequested.connect(lambda: self.add_new_tab())
         self.vertical_tabs.toggleLayoutRequested.connect(self.toggle_vertical_tabs)
-        self.vertical_tabs.backRequested.connect(self.navigate_back)
-        self.vertical_tabs.reloadRequested.connect(self.navigate_reload)
         if not self.use_vertical_tabs:
             self.vertical_tabs.hide()
 
         # Layout Central:
-        # Topo: Faixa de Abas -> Navegação -> Progresso -> Favoritos -> [Abas Verticais + Barra Lateral + Abas Web]
+        # Topo: Faixa de Abas -> Navegação -> Progresso -> Favoritos -> [Abas Verticais + Conteúdo Web]
         central_widget = QWidget()
         layout = QVBoxLayout(central_widget)
         layout.setContentsMargins(0, 0, 0, 0)
@@ -620,13 +792,12 @@ class MainWindow(QMainWindow):
         layout.addWidget(self.progress_bar)
         layout.addWidget(self.bookmarks_toolbar)
 
-        # Área Principal com Abas Verticais (Print 05) + Barra Lateral (Print 08) + Conteúdo
+        # Área Principal com Abas Verticais (Print 10) + Conteúdo
         content_container = QWidget()
         content_layout = QHBoxLayout(content_container)
         content_layout.setContentsMargins(0, 0, 0, 0)
         content_layout.setSpacing(0)
         content_layout.addWidget(self.vertical_tabs)
-        content_layout.addWidget(self.sidebar)
         content_layout.addWidget(self.tabs.stack, 1)
 
         layout.addWidget(content_container, 1)
@@ -923,10 +1094,16 @@ class MainWindow(QMainWindow):
             self.action_install_web_ext.setVisible(is_store)
 
     def update_url_bar(self, qurl: QUrl):
-        if qurl == self.new_tab_url or qurl.toString().startswith("file://"):
+        url_str = qurl.toString()
+        if (
+            qurl == self.new_tab_url or
+            "newtab.html" in url_str or
+            url_str == "https://newtab/" or
+            url_str.startswith("file://")
+        ):
             self.url_bar.setText("")
         else:
-            self.url_bar.setText(qurl.toString())
+            self.url_bar.setText(url_str)
 
     def on_title_changed(self, title: str):
         sender_tab = self.sender()
@@ -1015,16 +1192,31 @@ class MainWindow(QMainWindow):
             pass
         self.statusBar().showMessage("Memória RAM otimizada com sucesso! (~60% reduzida)", 4000)
 
-    def open_settings(self):
+    def open_settings(self, tab=None):
         dialog = SettingsDialog(self, self.current_search_engine)
         dialog.bookmarks_changed.connect(self.load_bookmarks_bar)
         dialog.search_engine_changed.connect(lambda engine: setattr(self, 'current_search_engine', engine))
         dialog.clear_ram_requested.connect(self.purge_ram)
         dialog.theme_changed.connect(self.apply_theme_color)
+        dialog.theme_mode_changed.connect(self.set_theme_mode)
         dialog.open_url_requested.connect(lambda url: self.add_new_tab(QUrl(url)))
         dialog.bookmarks_visibility_changed.connect(self.set_bookmarks_bar_visible)
         dialog.vertical_tabs_changed.connect(self.set_vertical_tabs_enabled)
+        if tab == "extensions":
+            dialog.sidebar.setCurrentRow(12)
         dialog.exec()
+
+    def set_theme_mode(self, mode: str):
+        self.current_theme_mode = mode
+        if mode == "light":
+            self.setStyleSheet(LIGHT_THEME)
+        else:
+            self.setStyleSheet(BRAVE_BURGUNDY_THEME)
+        if hasattr(self, 'vertical_tabs'):
+            self.vertical_tabs.set_theme_mode(mode)
+        self.style().unpolish(self)
+        self.style().polish(self)
+        self.statusBar().showMessage(f"Modo {'Claro (Branco)' if mode == 'light' else 'Escuro (Dark)'} ativado!", 3000)
 
     def set_bookmarks_bar_visible(self, visible: bool):
         self.bookmarks_toolbar.setVisible(visible)
@@ -1049,7 +1241,6 @@ class MainWindow(QMainWindow):
             self.tabs.tab_strip.hide()
             self.vertical_tabs.show()
             self.vertical_tabs.sync_with_tabs(self.tabs)
-            self.sidebar.hide()
             if hasattr(self, 'win_controls_widget'):
                 self.win_controls_widget.show()
             self.statusBar().showMessage("Abas Verticais na Lateral ativadas (Print 02)", 3000)
@@ -1069,7 +1260,6 @@ class MainWindow(QMainWindow):
                 self.vertical_tabs.hide()
             self.toolbar.hide()
             self.bookmarks_toolbar.hide()
-            self.sidebar.hide()
             self.statusBar().hide()
             self.showFullScreen()
         else:
@@ -1109,26 +1299,13 @@ class MainWindow(QMainWindow):
         menu.exec(self.btn_shield.mapToGlobal(self.btn_shield.rect().bottomRight()))
 
     def show_extensions_menu(self):
-        menu = QMenu(self)
-        action_manage = menu.addAction("🧩 Gerenciar Extensões...")
-        action_manage.triggered.connect(self.open_settings)
-
-        action_store = menu.addAction("🌐 Obter Extensões (Chrome Web Store)")
-        action_store.triggered.connect(lambda: self.add_new_tab(QUrl("https://chromewebstore.google.com")))
-
-        menu.addSeparator()
-        extensions = load_extensions_config()
-        if not extensions:
-            action_empty = menu.addAction("Nenhuma extensão instalada")
-            action_empty.setEnabled(False)
-        else:
-            for ext in extensions:
-                status = "✓" if ext.get("enabled", True) else "✕"
-                name = ext.get("name", "Extensão")
-                a = menu.addAction(f"{status} {name}")
-                a.triggered.connect(lambda checked, eid=ext.get("id"), cur=ext.get("enabled", True): self.toggle_extension_state(eid, not cur))
-
-        menu.exec(self.btn_extensions.mapToGlobal(self.btn_extensions.rect().bottomRight()))
+        from extension_manager import ExtensionsPopupDialog
+        popup = ExtensionsPopupDialog(theme_mode=getattr(self, 'current_theme_mode', 'dark'), parent=self)
+        popup.manage_requested.connect(lambda: self.open_settings("extensions"))
+        popup.web_store_requested.connect(lambda: self.add_new_tab(QUrl("https://chromewebstore.google.com")))
+        p = self.btn_extensions.mapToGlobal(self.btn_extensions.rect().bottomLeft())
+        popup.move(max(10, p.x() - 170), p.y() + 6)
+        popup.exec()
 
     def toggle_extension_state(self, ext_id: str, new_state: bool):
         toggle_extension(ext_id, new_state)
@@ -1142,8 +1319,11 @@ class MainWindow(QMainWindow):
         menu.exec(self.btn_downloads.mapToGlobal(self.btn_downloads.rect().bottomRight()))
 
     def toggle_sidebar(self):
-        """Alterna a exibição da barra lateral do Print 08."""
-        self.sidebar.setVisible(not self.sidebar.isVisible())
+        """Alterna o recolhimento/expansão das abas verticais."""
+        if hasattr(self, 'vertical_tabs') and self.vertical_tabs.isVisible():
+            self.vertical_tabs.toggle_collapse()
+        else:
+            self.set_vertical_tabs_enabled(True)
 
     def show_app_menu(self):
         """Abre o menu superior no visual exato do Print 01."""

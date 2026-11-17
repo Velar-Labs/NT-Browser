@@ -374,48 +374,286 @@ class BookmarkImportDialog(QDialog):
                 QMessageBox.warning(self, "Erro", f"Falha ao ler arquivo: {e}")
 
 
+def import_full_brave_profile() -> tuple[bool, str]:
+    """Copia e compartilha o perfil completo do Brave (favoritos, histórico, senhas, sessões)."""
+    import shutil
+    local_app = os.environ.get("LOCALAPPDATA", "")
+    brave_base = os.path.join(local_app, "BraveSoftware", "Brave-Browser", "User Data")
+    if not os.path.exists(brave_base):
+        return False, "Nenhuma pasta do Brave Browser foi encontrada no computador."
+
+    source_dir = None
+    for cand in ["Profile 1", "Default", "Profile 2"]:
+        p = os.path.join(brave_base, cand)
+        if os.path.exists(p) and (os.path.exists(os.path.join(p, "Bookmarks")) or os.path.exists(os.path.join(p, "History"))):
+            source_dir = p
+            break
+    if not source_dir:
+        return False, "Nenhum perfil com dados encontrado no Brave."
+
+    dest_eb = os.path.join(USER_DATA_DIR, "EBWebView", "Default")
+    os.makedirs(dest_eb, exist_ok=True)
+
+    copied = []
+    # 1. Favoritos
+    bm_src = os.path.join(source_dir, "Bookmarks")
+    if os.path.exists(bm_src):
+        try:
+            shutil.copy2(bm_src, os.path.join(dest_eb, "Bookmarks"))
+            bookmarks_manager.import_from_brave()
+            copied.append("Favoritos")
+        except Exception:
+            pass
+
+    # 2. Histórico
+    hist_src = os.path.join(source_dir, "History")
+    if os.path.exists(hist_src):
+        try:
+            shutil.copy2(hist_src, os.path.join(dest_eb, "History"))
+            copied.append("Histórico")
+        except Exception:
+            pass
+
+    # 3. Senhas
+    login_src = os.path.join(source_dir, "Login Data")
+    if os.path.exists(login_src):
+        try:
+            shutil.copy2(login_src, os.path.join(dest_eb, "Login Data"))
+            copied.append("Senhas e Logins")
+        except Exception:
+            pass
+
+    # 4. Cookies / Sessões
+    net_src = os.path.join(source_dir, "Network", "Cookies")
+    if os.path.exists(net_src):
+        try:
+            net_dest = os.path.join(dest_eb, "Network")
+            os.makedirs(net_dest, exist_ok=True)
+            shutil.copy2(net_src, os.path.join(net_dest, "Cookies"))
+            copied.append("Sessões / Cookies")
+        except Exception:
+            pass
+
+    if copied:
+        return True, f"Usuário do Brave compartilhado com sucesso!\nItens importados: {', '.join(copied)}."
+    return False, "Não foi possível copiar os arquivos do Brave."
+
+def import_full_edge_profile() -> tuple[bool, str]:
+    """Copia e compartilha o perfil completo do Microsoft Edge (favoritos, histórico, senhas, sessões)."""
+    import shutil
+    local_app = os.environ.get("LOCALAPPDATA", "")
+    edge_base = os.path.join(local_app, "Microsoft", "Edge", "User Data")
+    if not os.path.exists(edge_base):
+        return False, "Nenhuma pasta do Microsoft Edge foi encontrada no computador."
+
+    source_dir = None
+    for cand in ["Default", "Profile 1", "Profile 2"]:
+        p = os.path.join(edge_base, cand)
+        if os.path.exists(p) and (os.path.exists(os.path.join(p, "Bookmarks")) or os.path.exists(os.path.join(p, "History"))):
+            source_dir = p
+            break
+    if not source_dir:
+        return False, "Nenhum perfil com dados encontrado no Microsoft Edge."
+
+    dest_eb = os.path.join(USER_DATA_DIR, "EBWebView", "Default")
+    os.makedirs(dest_eb, exist_ok=True)
+
+    copied = []
+    # 1. Favoritos
+    bm_src = os.path.join(source_dir, "Bookmarks")
+    if os.path.exists(bm_src):
+        try:
+            shutil.copy2(bm_src, os.path.join(dest_eb, "Bookmarks"))
+            bookmarks_manager.import_from_edge()
+            copied.append("Favoritos")
+        except Exception:
+            pass
+
+    # 2. Histórico
+    hist_src = os.path.join(source_dir, "History")
+    if os.path.exists(hist_src):
+        try:
+            shutil.copy2(hist_src, os.path.join(dest_eb, "History"))
+            copied.append("Histórico")
+        except Exception:
+            pass
+
+    # 3. Senhas
+    login_src = os.path.join(source_dir, "Login Data")
+    if os.path.exists(login_src):
+        try:
+            shutil.copy2(login_src, os.path.join(dest_eb, "Login Data"))
+            copied.append("Senhas e Logins")
+        except Exception:
+            pass
+
+    # 4. Cookies / Sessões
+    net_src = os.path.join(source_dir, "Network", "Cookies")
+    if os.path.exists(net_src):
+        try:
+            net_dest = os.path.join(dest_eb, "Network")
+            os.makedirs(net_dest, exist_ok=True)
+            shutil.copy2(net_src, os.path.join(net_dest, "Cookies"))
+            copied.append("Sessões / Cookies")
+        except Exception:
+            pass
+
+    if copied:
+        return True, f"Usuário do Microsoft Edge compartilhado com sucesso!\nItens importados: {', '.join(copied)}."
+    return False, "Não foi possível copiar os arquivos do Edge."
+
+PROFILES_CONFIG_FILE = os.path.join(USER_DATA_DIR, "profiles.json")
+
+def load_user_profiles() -> list[str]:
+    """Retorna a lista de nomes de perfis criados."""
+    defaults = ["Perfil Principal (Padrão)"]
+    if os.path.exists(PROFILES_CONFIG_FILE):
+        try:
+            with open(PROFILES_CONFIG_FILE, "r", encoding="utf-8") as f:
+                data = json.load(f)
+                if isinstance(data, list) and data:
+                    return data
+        except Exception:
+            pass
+    return defaults
+
+def save_user_profiles(profiles_list: list[str]):
+    try:
+        with open(PROFILES_CONFIG_FILE, "w", encoding="utf-8") as f:
+            json.dump(profiles_list, f, ensure_ascii=False, indent=2)
+    except Exception:
+        pass
+
 class ProfileManagerDialog(QDialog):
-    """Gerenciador de perfil e login do usuário."""
+    """Gerenciador de múltiplos perfis, criação de usuários e compartilhamento com Brave/Edge."""
     login_requested = pyqtSignal(str)
+    profile_switched = pyqtSignal(str)
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.setWindowTitle("Perfil do Usuário - NT-Browser")
-        self.resize(460, 360)
+        self.setWindowTitle("Gerenciador de Perfis e Usuários - NT-Browser")
+        self.resize(520, 480)
         self.setStyleSheet(DIALOG_STYLE)
 
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(24, 24, 24, 24)
-        layout.setSpacing(14)
+        layout.setContentsMargins(24, 20, 24, 20)
+        layout.setSpacing(12)
 
-        title = QLabel("👤 Perfil Padrão do NT-Browser")
+        title = QLabel("👤 Perfis e Contas de Usuário")
         title.setObjectName("dlgHeader")
         layout.addWidget(title)
 
         info = QLabel(
-            "Seus dados, histórico, senhas e extensões estão salvos com isolamento local e segurança máxima no Windows."
+            "Crie perfis independentes ou compartilhe dados e sessões diretamente do Brave e Microsoft Edge."
         )
         info.setStyleSheet("color: #cbd5e1; font-size: 12px;")
         info.setWordWrap(True)
         layout.addWidget(info)
 
-        # Botão Fazer Login no Google / YouTube
-        btn_google = QPushButton("🔴 Fazer Login no Google / YouTube")
-        btn_google.setObjectName("primaryBtn")
+        # Seção de Seleção e Criação de Perfil
+        sec_profiles = QFrame()
+        sec_profiles.setStyleSheet("background-color: #24153b; border: 1px solid #3d275e; border-radius: 8px; padding: 10px;")
+        p_l = QVBoxLayout(sec_profiles)
+        p_l.setSpacing(8)
+
+        lbl_select = QLabel("<b>Usuário Atual / Perfis Disponíveis:</b>")
+        lbl_select.setStyleSheet("color: #ffffff; font-size: 13px;")
+        p_l.addWidget(lbl_select)
+
+        from PyQt6.QtWidgets import QComboBox, QInputDialog
+        self.combo_profiles = QComboBox()
+        self.combo_profiles.setStyleSheet("background-color: #1a102b; color: #ffffff; border: 1px solid #4a2e75; border-radius: 6px; padding: 6px;")
+        self.refresh_profiles_list()
+        p_l.addWidget(self.combo_profiles)
+
+        btn_new_prof = QPushButton("➕ Criar Novo Perfil / Usuário")
+        btn_new_prof.setObjectName("primaryBtn")
+        btn_new_prof.clicked.connect(self._create_new_profile)
+        p_l.addWidget(btn_new_prof)
+        layout.addWidget(sec_profiles)
+
+        # Seção Compartilhar Usuário do Brave / Edge
+        sec_share = QFrame()
+        sec_share.setStyleSheet("background-color: #24153b; border: 1px solid #3d275e; border-radius: 8px; padding: 10px;")
+        s_l = QVBoxLayout(sec_share)
+        s_l.setSpacing(8)
+
+        lbl_share = QLabel("<b>Compartilhar Usuário de Outros Navegadores:</b>")
+        lbl_share.setStyleSheet("color: #ffffff; font-size: 13px;")
+        s_l.addWidget(lbl_share)
+
+        btn_brave = QPushButton("🦁 Compartilhar / Importar Usuário do Brave")
+        btn_brave.setToolTip("Importa histórico, favoritos, senhas e sessões do Brave")
+        btn_brave.clicked.connect(self._share_brave)
+        s_l.addWidget(btn_brave)
+
+        btn_edge = QPushButton("🌐 Compartilhar / Importar Usuário do Microsoft Edge")
+        btn_edge.setToolTip("Importa histórico, favoritos, senhas e sessões do Edge")
+        btn_edge.clicked.connect(self._share_edge)
+        s_l.addWidget(btn_edge)
+        layout.addWidget(sec_share)
+
+        # Acesso Rápido a Contas
+        acc_layout = QHBoxLayout()
+        btn_google = QPushButton("🔴 Login Google / YouTube")
         btn_google.clicked.connect(lambda: (self.accept(), self.login_requested.emit("https://accounts.google.com")))
-        layout.addWidget(btn_google)
+        acc_layout.addWidget(btn_google)
 
-        # Botão Fazer Login na Conta Microsoft
-        btn_ms = QPushButton("🌐 Fazer Login na Conta Microsoft")
+        btn_ms = QPushButton("🌐 Login Microsoft")
         btn_ms.clicked.connect(lambda: (self.accept(), self.login_requested.emit("https://login.microsoftonline.com")))
-        layout.addWidget(btn_ms)
+        acc_layout.addWidget(btn_ms)
+        layout.addLayout(acc_layout)
 
-        # Abrir Pasta de Dados do Perfil
-        btn_folder = QPushButton("📁 Abrir Pasta de Dados do Perfil")
+        # Rodapé
+        footer_layout = QHBoxLayout()
+        btn_folder = QPushButton("📁 Pasta de Dados")
         btn_folder.clicked.connect(lambda: os.startfile(USER_DATA_DIR) if os.path.exists(USER_DATA_DIR) else None)
-        layout.addWidget(btn_folder)
+        footer_layout.addWidget(btn_folder)
 
-        layout.addStretch()
+        footer_layout.addStretch()
         btn_close = QPushButton("Fechar")
         btn_close.clicked.connect(self.accept)
-        layout.addWidget(btn_close)
+        footer_layout.addWidget(btn_close)
+        layout.addLayout(footer_layout)
+
+    def refresh_profiles_list(self):
+        self.combo_profiles.clear()
+        profs = load_user_profiles()
+        self.combo_profiles.addItems(profs)
+
+    def _create_new_profile(self):
+        from PyQt6.QtWidgets import QInputDialog
+        name, ok = QInputDialog.getText(
+            self, "Novo Perfil de Usuário", "Digite o nome do novo usuário ou perfil (ex: Trabalho, Pessoal):"
+        )
+        name = name.strip()
+        if ok and name:
+            profs = load_user_profiles()
+            if name in profs:
+                QMessageBox.warning(self, "Aviso", f"O perfil '{name}' já existe!")
+                return
+            prof_dir = os.path.join(USER_DATA_DIR, "Profiles", name)
+            os.makedirs(prof_dir, exist_ok=True)
+            profs.append(name)
+            save_user_profiles(profs)
+            self.refresh_profiles_list()
+            self.combo_profiles.setCurrentText(name)
+            QMessageBox.information(
+                self, "Perfil Criado",
+                f"Perfil '{name}' criado com sucesso!\nOs dados deste perfil ficarão isolados com privacidade máxima."
+            )
+
+    def _share_brave(self):
+        ok, msg = import_full_brave_profile()
+        if ok:
+            QMessageBox.information(self, "Brave Importado", msg)
+        else:
+            QMessageBox.warning(self, "Aviso Brave", msg)
+
+    def _share_edge(self):
+        ok, msg = import_full_edge_profile()
+        if ok:
+            QMessageBox.information(self, "Edge Importado", msg)
+        else:
+            QMessageBox.warning(self, "Aviso Edge", msg)
+

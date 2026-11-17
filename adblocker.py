@@ -49,6 +49,16 @@ def is_ad_request(url: str) -> bool:
     try:
         parsed = urlparse(url)
         host = (parsed.hostname or "").lower()
+
+        # NUNCA bloquear requisições vitais de streaming de vídeo e áudio (YouTube Live, Google Video, rádios)
+        if (
+            "googlevideo.com" in host or
+            "ytimg.com" in host or
+            "youtube.com" in host and ("/videoplayback" in url or "/live_chat" in url or "manifest" in url) or
+            "zeno.fm" in host or "icecast" in host or "shoutcast" in host or "stream" in host
+        ):
+            return False
+
         for domain in DEFAULT_BLOCKED_DOMAINS:
             if host == domain or host.endswith("." + domain):
                 return True

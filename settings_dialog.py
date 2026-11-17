@@ -169,6 +169,7 @@ class SettingsDialog(QDialog):
     search_engine_changed = pyqtSignal(str)
     clear_ram_requested = pyqtSignal()
     theme_changed = pyqtSignal(str)
+    theme_mode_changed = pyqtSignal(str)
     open_url_requested = pyqtSignal(str)
 
     def __init__(self, parent=None, current_search_engine="DuckDuckGo"):
@@ -317,24 +318,55 @@ class SettingsDialog(QDialog):
         l.setContentsMargins(32, 28, 32, 28)
         l.setAlignment(Qt.AlignmentFlag.AlignTop)
 
-        h = QLabel("👤 Perfis")
+        h = QLabel("👤 Perfis e Contas de Usuário")
         h.setObjectName("pageHeader")
         l.addWidget(h)
 
-        btn_manage = QPushButton("Gerenciar")
+        btn_manage = QPushButton("Gerenciar / Criar Perfis")
+        btn_manage.setObjectName("primaryBtn")
         btn_manage.clicked.connect(self._open_profile_manager)
         l.addWidget(self._create_card(
-            "Perfil Padrão",
-            "Suas sessões, favoritos e configurações estão salvos localmente com segurança.",
+            "Perfis de Usuário",
+            "Crie perfis independentes (ex: Trabalho, Pessoal) com histórico e sessões isoladas.",
             btn_manage
         ))
 
+        from credentials_dialogs import import_full_brave_profile, import_full_edge_profile
+        btn_brave = QPushButton("🦁 Compartilhar do Brave")
+        def do_brave():
+            ok, msg = import_full_brave_profile()
+            if ok:
+                self.bookmarks_changed.emit()
+                QMessageBox.information(self, "Brave Importado", msg)
+            else:
+                QMessageBox.warning(self, "Aviso", msg)
+        btn_brave.clicked.connect(do_brave)
+        l.addWidget(self._create_card(
+            "Compartilhar Usuário do Brave Browser",
+            "Copia favoritos, senhas salvas, histórico e sessões diretamente do Brave.",
+            btn_brave
+        ))
+
+        btn_edge = QPushButton("🌐 Compartilhar do Edge")
+        def do_edge():
+            ok, msg = import_full_edge_profile()
+            if ok:
+                self.bookmarks_changed.emit()
+                QMessageBox.information(self, "Edge Importado", msg)
+            else:
+                QMessageBox.warning(self, "Aviso", msg)
+        btn_edge.clicked.connect(do_edge)
+        l.addWidget(self._create_card(
+            "Compartilhar Usuário do Microsoft Edge",
+            "Copia favoritos, senhas salvas, histórico e sessões diretamente do Edge.",
+            btn_edge
+        ))
+
         btn_import = QPushButton("Importar Favoritos")
-        btn_import.setObjectName("primaryBtn")
         btn_import.clicked.connect(self._open_bookmark_importer)
         l.addWidget(self._create_card(
-            "Importar dados de outros navegadores",
-            "Importe favoritos, senhas e histórico do Brave, Edge ou Chrome.",
+            "Importar Arquivo de Favoritos",
+            "Importe favoritos a partir de um arquivo HTML ou JSON exportado.",
             btn_import
         ))
         return self._wrap_scroll(w)
@@ -469,6 +501,37 @@ class SettingsDialog(QDialog):
         b_l.addWidget(b_desc)
         l.addWidget(banner)
         l.addSpacing(14)
+
+        # 1. Modo do Tema (Escuro ou Branco)
+        theme_card = QFrame()
+        theme_card.setObjectName("settingCard")
+        t_card_layout = QVBoxLayout(theme_card)
+        t_card_layout.setSpacing(8)
+
+        lbl_t_title = QLabel("Modo de Tema (Escuro ou Branco):")
+        lbl_t_title.setObjectName("cardTitle")
+        t_card_layout.addWidget(lbl_t_title)
+
+        lbl_t_desc = QLabel("Escolha o estilo de exibição de sua preferência para as janelas, abas e menus.")
+        lbl_t_desc.setObjectName("cardDesc")
+        t_card_layout.addWidget(lbl_t_desc)
+
+        t_btns_layout = QHBoxLayout()
+        t_btns_layout.setSpacing(12)
+
+        btn_dark_mode = QPushButton("🌙 Tema Escuro (Dark)")
+        btn_dark_mode.setObjectName("primaryBtn")
+        btn_dark_mode.clicked.connect(lambda: self.theme_mode_changed.emit("dark"))
+        t_btns_layout.addWidget(btn_dark_mode)
+
+        btn_light_mode = QPushButton("☀️ Tema Claro (Branco)")
+        btn_light_mode.setStyleSheet("background-color: #f8fafc; color: #0f172a; border: 1px solid #cbd5e1; font-weight: bold; padding: 6px 14px; border-radius: 6px;")
+        btn_light_mode.clicked.connect(lambda: self.theme_mode_changed.emit("light"))
+        t_btns_layout.addWidget(btn_light_mode)
+
+        t_btns_layout.addStretch()
+        t_card_layout.addLayout(t_btns_layout)
+        l.addWidget(theme_card)
 
         # Paleta de Cores (Print 05)
         color_card = QFrame()

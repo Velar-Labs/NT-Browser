@@ -1,24 +1,24 @@
 import os
 from PyQt6.QtCore import Qt, pyqtSignal, QSize, QPointF, QRectF
 from PyQt6.QtGui import (
-    QIcon, QPixmap, QPainter, QColor, QPolygonF, QPen
+    QIcon, QPixmap, QPainter, QColor, QPolygonF, QPen, QBrush, QPainterPath
 )
 from PyQt6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QPushButton, QLabel,
     QScrollArea, QFrame, QMenu, QSizePolicy
 )
 
-VERTICAL_TABS_STYLE = """
+VERTICAL_TABS_STYLE_DARK = """
 QWidget#verticalTabsContainer {
-    background-color: #2b1247;
-    border-right: 1px solid #3d1a5e;
+    background-color: #18181b;
+    border-right: 1px solid #27272a;
 }
 QScrollArea#vScrollArea {
-    background-color: #2b1247;
+    background-color: #18181b;
     border: none;
 }
 QWidget#vScrollContent {
-    background-color: #2b1247;
+    background-color: #18181b;
 }
 QScrollBar:vertical {
     border: none;
@@ -35,47 +35,33 @@ QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {
     border: none;
     background: none;
 }
-QPushButton#vNavBtn {
+QPushButton#vHeaderToggleBtn {
     background-color: transparent;
     color: #e2e8f0;
     border: none;
     border-radius: 6px;
     font-size: 15px;
-    font-weight: bold;
-    min-width: 22px;
-    max-width: 22px;
-    min-height: 22px;
-    max-height: 22px;
+    min-width: 32px;
+    max-width: 32px;
+    min-height: 32px;
+    max-height: 32px;
 }
-QPushButton#vNavBtn:hover {
-    background-color: rgba(255, 255, 255, 0.15);
-    color: #ffffff;
-}
-QPushButton#vChevronBtn {
-    background-color: transparent;
-    color: #cbd5e1;
-    border: none;
-    border-radius: 6px;
-    font-size: 13px;
-    font-weight: bold;
-    min-width: 24px;
-    max-width: 24px;
-    min-height: 22px;
-    max-height: 22px;
-}
-QPushButton#vChevronBtn:hover {
+QPushButton#vHeaderToggleBtn:hover {
     background-color: rgba(255, 255, 255, 0.12);
     color: #ffffff;
 }
 QWidget#vTabItem {
-    background-color: transparent;
-    border-radius: 10px;
+    background-color: #27272a;
+    border: 1px solid #3f3f46;
+    border-radius: 8px;
 }
 QWidget#vTabItem:hover {
-    background-color: rgba(255, 255, 255, 0.08);
+    background-color: #3f3f46;
+    border: 1px solid #52525b;
 }
 QWidget#vTabItem[selected="true"] {
-    background-color: #7e22ce;
+    background-color: #27272a;
+    border: 2px solid #38bdf8;
 }
 QLabel#vTabTitle {
     color: #cbd5e1;
@@ -102,71 +88,178 @@ QPushButton#vTabClose:hover {
     color: #ffffff;
 }
 QFrame#vSeparator {
-    background-color: #4c267a;
+    background-color: #3f3f46;
     max-height: 1px;
     min-height: 1px;
-    margin: 6px 6px;
+    margin: 4px 2px;
 }
 QPushButton#vNewTabBtn {
-    background-color: transparent;
+    background-color: #202023;
     color: #e2e8f0;
-    border: none;
+    border: 1px dashed #3f3f46;
     border-radius: 8px;
-    font-size: 20px;
+    font-size: 16px;
     font-weight: bold;
-    min-width: 36px;
-    max-width: 36px;
-    min-height: 36px;
-    max-height: 36px;
-    margin: 4px 6px;
 }
 QPushButton#vNewTabBtn:hover {
-    background-color: rgba(255, 255, 255, 0.12);
+    background-color: #2d2d32;
+    border-color: #71717a;
     color: #ffffff;
 }
 """
 
+VERTICAL_TABS_STYLE_LIGHT = """
+QWidget#verticalTabsContainer {
+    background-color: #f8fafc;
+    border-right: 1px solid #e2e8f0;
+}
+QScrollArea#vScrollArea {
+    background-color: #f8fafc;
+    border: none;
+}
+QWidget#vScrollContent {
+    background-color: #f8fafc;
+}
+QScrollBar:vertical {
+    border: none;
+    background: transparent;
+    width: 2px;
+    margin: 0;
+}
+QScrollBar::handle:vertical {
+    background: rgba(0, 0, 0, 0.2);
+    min-height: 16px;
+    border-radius: 1px;
+}
+QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {
+    border: none;
+    background: none;
+}
+QPushButton#vHeaderToggleBtn {
+    background-color: transparent;
+    color: #334155;
+    border: none;
+    border-radius: 6px;
+    font-size: 15px;
+    min-width: 32px;
+    max-width: 32px;
+    min-height: 32px;
+    max-height: 32px;
+}
+QPushButton#vHeaderToggleBtn:hover {
+    background-color: rgba(0, 0, 0, 0.08);
+    color: #0f172a;
+}
+QWidget#vTabItem {
+    background-color: #ffffff;
+    border: 1px solid #cbd5e1;
+    border-radius: 8px;
+}
+QWidget#vTabItem:hover {
+    background-color: #f1f5f9;
+    border: 1px solid #94a3b8;
+}
+QWidget#vTabItem[selected="true"] {
+    background-color: #e0f2fe;
+    border: 2px solid #0284c7;
+}
+QLabel#vTabTitle {
+    color: #334155;
+    font-size: 12px;
+    font-weight: 500;
+}
+QLabel#vTabTitle[selected="true"] {
+    color: #0369a1;
+    font-weight: bold;
+}
+QPushButton#vTabClose {
+    background-color: transparent;
+    color: #64748b;
+    border: none;
+    border-radius: 4px;
+    font-size: 11px;
+    min-width: 16px;
+    max-width: 16px;
+    min-height: 16px;
+    max-height: 16px;
+}
+QPushButton#vTabClose:hover {
+    background-color: #ef4444;
+    color: #ffffff;
+}
+QFrame#vSeparator {
+    background-color: #cbd5e1;
+    max-height: 1px;
+    min-height: 1px;
+    margin: 4px 2px;
+}
+QPushButton#vNewTabBtn {
+    background-color: #ffffff;
+    color: #334155;
+    border: 1px dashed #cbd5e1;
+    border-radius: 8px;
+    font-size: 16px;
+    font-weight: bold;
+}
+QPushButton#vNewTabBtn:hover {
+    background-color: #e2e8f0;
+    border-color: #64748b;
+    color: #0f172a;
+}
+"""
+
+VERTICAL_TABS_STYLE = VERTICAL_TABS_STYLE_DARK
+
 def get_brand_icon(url_or_title: str, default_icon: QIcon = None) -> QIcon:
-    """Retorna ícone de alta fidelidade para marcas conhecidas (YouTube, WhatsApp, SZ.chat)."""
+    """Gera ícone de alta fidelidade para marcas conhecidas (YouTube, WhatsApp, SZ.chat)."""
     text = (url_or_title or "").lower()
     if "youtube.com" in text or "youtube" in text:
-        pix = QPixmap(24, 24)
+        pix = QPixmap(26, 26)
         pix.fill(Qt.GlobalColor.transparent)
         p = QPainter(pix)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         p.setBrush(QColor("#ff0000"))
         p.setPen(Qt.PenStyle.NoPen)
-        p.drawRoundedRect(QRectF(1, 4, 22, 16), 4, 4)
+        p.drawRoundedRect(QRectF(1, 4, 24, 18), 4, 4)
         p.setBrush(QColor("#ffffff"))
-        poly = QPolygonF([QPointF(9, 8), QPointF(9, 16), QPointF(16, 12)])
+        poly = QPolygonF([QPointF(10, 8), QPointF(10, 18), QPointF(18, 13)])
         p.drawPolygon(poly)
         p.end()
         return QIcon(pix)
 
     if "whatsapp.com" in text or "whatsapp" in text:
-        pix = QPixmap(24, 24)
+        pix = QPixmap(26, 26)
         pix.fill(Qt.GlobalColor.transparent)
         p = QPainter(pix)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         p.setBrush(QColor("#25d366"))
         p.setPen(Qt.PenStyle.NoPen)
-        p.drawEllipse(QRectF(1, 1, 22, 22))
-        p.setBrush(QColor("#ffffff"))
-        p.drawEllipse(QRectF(6, 6, 11, 11))
+        p.drawEllipse(QRectF(1, 1, 24, 24))
+        path = QPainterPath()
+        path.moveTo(7, 18)
+        path.lineTo(4, 22)
+        path.lineTo(10, 20)
+        p.fillPath(path, QBrush(QColor("#25d366")))
+        p.setPen(QPen(QColor("#ffffff"), 2.2, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p_phone = QPainterPath()
+        p_phone.moveTo(9, 9)
+        p_phone.cubicTo(8, 11, 11, 17, 17, 16)
+        p.drawPath(p_phone)
         p.end()
         return QIcon(pix)
 
     if "sz.chat" in text or "netfibratelecom" in text or "atendimento" in text:
-        pix = QPixmap(24, 24)
+        pix = QPixmap(26, 26)
         pix.fill(Qt.GlobalColor.transparent)
         p = QPainter(pix)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         p.setBrush(QColor("#0284c7"))
         p.setPen(Qt.PenStyle.NoPen)
-        p.drawRoundedRect(QRectF(1, 1, 22, 22), 5, 5)
-        p.setPen(QPen(QColor("#ffffff"), 2.2, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
-        p.drawLine(QPointF(7, 7), QPointF(17, 17))
-        p.drawLine(QPointF(17, 7), QPointF(7, 17))
+        p.drawRoundedRect(QRectF(1, 1, 24, 24), 6, 6)
+        p.setPen(QPen(QColor("#ffffff"), 2.4, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+        p.drawLine(QPointF(7, 7), QPointF(19, 19))
+        p.drawLine(QPointF(19, 7), QPointF(7, 19))
         p.end()
         return QIcon(pix)
 
@@ -174,15 +267,15 @@ def get_brand_icon(url_or_title: str, default_icon: QIcon = None) -> QIcon:
         return default_icon
 
     # Ícone padrão de globo bonito
-    pix = QPixmap(24, 24)
+    pix = QPixmap(26, 26)
     pix.fill(Qt.GlobalColor.transparent)
     p = QPainter(pix)
     p.setRenderHint(QPainter.RenderHint.Antialiasing)
     p.setPen(QPen(QColor("#94a3b8"), 1.8))
     p.setBrush(Qt.BrushStyle.NoBrush)
-    p.drawEllipse(QRectF(2, 2, 20, 20))
-    p.drawLine(QPointF(2, 12), QPointF(22, 12))
-    p.drawEllipse(QRectF(7, 2, 10, 20))
+    p.drawEllipse(QRectF(3, 3, 20, 20))
+    p.drawLine(QPointF(3, 13), QPointF(23, 13))
+    p.drawEllipse(QRectF(8, 3, 10, 20))
     p.end()
     return QIcon(pix)
 
@@ -205,7 +298,7 @@ class VerticalTabItem(QWidget):
         self.layout.setContentsMargins(6, 4, 6, 4)
         self.layout.setSpacing(8)
 
-        # Ícone do Favicon / Marca (sempre centralizado)
+        # Ícone do Favicon / Marca (centralizado)
         self.icon_lbl = QLabel()
         self.icon_lbl.setFixedSize(24, 24)
         self.icon_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
@@ -255,10 +348,9 @@ class VerticalTabItem(QWidget):
         self.title_lbl.setVisible(not is_collapsed)
         self.btn_close.setVisible(not is_collapsed)
         if is_collapsed:
-            # Pílula compacta de 40x40 exatamente como no Print 02
-            self.setFixedSize(40, 40)
+            self.setFixedSize(38, 38)
         else:
-            self.setFixedSize(200, 40)
+            self.setFixedSize(200, 38)
 
     def mousePressEvent(self, event):
         if event.button() == Qt.MouseButton.LeftButton:
@@ -268,73 +360,50 @@ class VerticalTabItem(QWidget):
 
     def contextMenuEvent(self, event):
         menu = QMenu(self)
-        menu.setStyleSheet("background-color: #271a3d; color: #ffffff; border: 1px solid #48345e; border-radius: 6px;")
+        menu.setStyleSheet("background-color: #27272a; color: #ffffff; border: 1px solid #3f3f46; border-radius: 6px;")
         a_close = menu.addAction("✕  Fechar guia")
         a_close.triggered.connect(lambda: self.close_requested.emit(self.index))
         menu.exec(event.globalPos())
 
 class VerticalTabBar(QWidget):
     """
-    Barra Lateral de Abas Verticais idêntica ao Print 02:
-    - 50px de largura
-    - Topo: Botões [ ← ] [ ↻ ] lado a lado
-    - Abaixo: Botão [ v ]
-    - Lista de abas com ícones 40x40 e destaque em pílula roxa (#7e22ce) na aba ativa
-    - Separador fino
-    - Botão [ + ] na base para nova guia
+    Barra Lateral de Abas Verticais inspirada no Print 03 e Print 10:
+    - 52px de largura (colapsada) / 210px (expandida)
+    - Topo: Botão [ ◨ ] para alternar/expandir
+    - Abas em caixas arredondadas (38x38px) com destaque na ativa
+    - Botão [+] e separador logo abaixo das abas (sem esticar)
     """
     tabSelected = pyqtSignal(int)
     tabCloseRequested = pyqtSignal(int)
     newTabRequested = pyqtSignal()
     toggleLayoutRequested = pyqtSignal()
-    backRequested = pyqtSignal()
-    reloadRequested = pyqtSignal()
 
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setObjectName("verticalTabsContainer")
-        self.setStyleSheet(VERTICAL_TABS_STYLE)
+        self.setStyleSheet(VERTICAL_TABS_STYLE_DARK)
         self.is_collapsed = True
+        self.current_theme = "dark"
 
         main_layout = QVBoxLayout(self)
-        main_layout.setContentsMargins(4, 8, 4, 8)
-        main_layout.setSpacing(4)
+        main_layout.setContentsMargins(6, 8, 6, 8)
+        main_layout.setSpacing(6)
         main_layout.setAlignment(Qt.AlignmentFlag.AlignTop)
 
-        # 1. Topo: [ ← ] e [ ↻ ] exatamente como no Print 02
-        self.nav_row = QHBoxLayout()
-        self.nav_row.setContentsMargins(2, 0, 2, 2)
-        self.nav_row.setSpacing(4)
-        self.nav_row.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        # 1. Topo: Botão de Alternar / Expandir [ ◨ ]
+        self.header_layout = QHBoxLayout()
+        self.header_layout.setContentsMargins(0, 0, 0, 4)
+        self.header_layout.setAlignment(Qt.AlignmentFlag.AlignCenter)
 
-        self.btn_back = QPushButton("←")
-        self.btn_back.setObjectName("vNavBtn")
-        self.btn_back.setToolTip("Voltar página (Alt+Esquerda)")
-        self.btn_back.clicked.connect(self.backRequested.emit)
-        self.nav_row.addWidget(self.btn_back)
+        self.btn_toggle = QPushButton("◨")
+        self.btn_toggle.setObjectName("vHeaderToggleBtn")
+        self.btn_toggle.setToolTip("Recolher / Expandir barra lateral")
+        self.btn_toggle.clicked.connect(self.toggle_collapse)
+        self.header_layout.addWidget(self.btn_toggle)
 
-        self.btn_reload = QPushButton("↻")
-        self.btn_reload.setObjectName("vNavBtn")
-        self.btn_reload.setToolTip("Recarregar página (Ctrl+R / F5)")
-        self.btn_reload.clicked.connect(self.reloadRequested.emit)
-        self.nav_row.addWidget(self.btn_reload)
+        main_layout.addLayout(self.header_layout)
 
-        main_layout.addLayout(self.nav_row)
-
-        # 2. Botão Chevron [ v ]
-        self.chevron_layout = QHBoxLayout()
-        self.chevron_layout.setContentsMargins(0, 0, 0, 4)
-        self.chevron_layout.setAlignment(Qt.AlignmentFlag.AlignCenter)
-
-        self.btn_collapse = QPushButton("v")
-        self.btn_collapse.setObjectName("vChevronBtn")
-        self.btn_collapse.setToolTip("Recolher / Expandir barra lateral")
-        self.btn_collapse.clicked.connect(self.toggle_collapse)
-        self.chevron_layout.addWidget(self.btn_collapse)
-
-        main_layout.addLayout(self.chevron_layout)
-
-        # 3. Área Rolável com as Abas Abertas
+        # 2. Área Rolável com as Abas + Separador + [+]
         self.scroll = QScrollArea()
         self.scroll.setObjectName("vScrollArea")
         self.scroll.setWidgetResizable(True)
@@ -344,40 +413,42 @@ class VerticalTabBar(QWidget):
         self.scroll_content.setObjectName("vScrollContent")
         self.tabs_layout = QVBoxLayout(self.scroll_content)
         self.tabs_layout.setContentsMargins(0, 2, 0, 2)
-        self.tabs_layout.setSpacing(4)
+        self.tabs_layout.setSpacing(6)
         self.tabs_layout.setAlignment(Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignHCenter)
         self.scroll.setWidget(self.scroll_content)
         main_layout.addWidget(self.scroll, stretch=1)
 
-        # 4. Separador Fino
-        self.sep = QFrame()
-        self.sep.setObjectName("vSeparator")
-        main_layout.addWidget(self.sep)
-
-        # 5. Botão Nova Guia [ + ] na base
-        self.btn_new_tab = QPushButton("+")
-        self.btn_new_tab.setObjectName("vNewTabBtn")
-        self.btn_new_tab.setToolTip("Nova Guia (Ctrl+T)")
-        self.btn_new_tab.clicked.connect(self.newTabRequested.emit)
-        main_layout.addWidget(self.btn_new_tab, alignment=Qt.AlignmentFlag.AlignCenter)
-
         self.tab_items = []
         self.current_idx = 0
+        self._cached_tabs_widget = None
         self.set_collapsed_width(True)
+
+    def set_theme_mode(self, mode: str):
+        self.current_theme = mode
+        if mode == "light":
+            self.setStyleSheet(VERTICAL_TABS_STYLE_LIGHT)
+        else:
+            self.setStyleSheet(VERTICAL_TABS_STYLE_DARK)
+        self.style().unpolish(self)
+        self.style().polish(self)
+        if self._cached_tabs_widget:
+            self.sync_with_tabs(self._cached_tabs_widget)
 
     def set_collapsed_width(self, collapsed: bool):
         self.is_collapsed = collapsed
-        w = 50 if collapsed else 210
+        w = 52 if collapsed else 210
         self.setFixedWidth(w)
-        self.btn_collapse.setText(">" if not collapsed else "v")
-        for item in self.tab_items:
-            item.update_collapsed_state(collapsed)
+        if self._cached_tabs_widget:
+            self.sync_with_tabs(self._cached_tabs_widget)
 
     def toggle_collapse(self):
         self.set_collapsed_width(not self.is_collapsed)
 
     def sync_with_tabs(self, tabs_widget):
-        """Sincroniza toda a lista de abas com o widget de abas principal."""
+        """Sincroniza as abas e coloca [+] logo abaixo das abas (Print 10 com seta vermelha)."""
+        self._cached_tabs_widget = tabs_widget
+
+        # Limpa layout anterior
         while self.tabs_layout.count():
             item = self.tabs_layout.takeAt(0)
             if item.widget():
@@ -386,6 +457,8 @@ class VerticalTabBar(QWidget):
 
         count = tabs_widget.count()
         curr = tabs_widget.currentIndex()
+
+        # 1. Adiciona itens de abas
         for i in range(count):
             title = tabs_widget.tab_bar.tabText(i)
             icon = tabs_widget.tab_bar.tabIcon(i)
@@ -396,7 +469,26 @@ class VerticalTabBar(QWidget):
             self.tabs_layout.addWidget(item, alignment=Qt.AlignmentFlag.AlignCenter if self.is_collapsed else Qt.AlignmentFlag.AlignLeft)
             self.tab_items.append(item)
 
-        # Adiciona stretch no fim para impedir que os itens estiquem verticalmente!
+        # 2. Separador fino logo após as abas (Print 10)
+        sep = QFrame(self.scroll_content)
+        sep.setObjectName("vSeparator")
+        sep.setFixedWidth(36 if self.is_collapsed else 194)
+        self.tabs_layout.addWidget(sep, alignment=Qt.AlignmentFlag.AlignCenter)
+
+        # 3. Botão [+] Nova Guia logo abaixo das abas (onde aponta a seta vermelha do Print 10)
+        btn_add = QPushButton(self.scroll_content)
+        btn_add.setObjectName("vNewTabBtn")
+        btn_add.setToolTip("Nova Guia (Ctrl+T)")
+        if self.is_collapsed:
+            btn_add.setText("+")
+            btn_add.setFixedSize(38, 38)
+        else:
+            btn_add.setText("+  Nova Guia")
+            btn_add.setFixedSize(200, 36)
+        btn_add.clicked.connect(self.newTabRequested.emit)
+        self.tabs_layout.addWidget(btn_add, alignment=Qt.AlignmentFlag.AlignCenter if self.is_collapsed else Qt.AlignmentFlag.AlignLeft)
+
+        # 4. Stretch no final para preencher o espaço restante abaixo do [+]
         self.tabs_layout.addStretch(1)
         self.current_idx = curr
 

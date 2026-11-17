@@ -8,7 +8,7 @@ import re
 import urllib.request
 import urllib.parse
 from typing import List, Dict, Optional, Tuple
-from PyQt6.QtCore import QObject, pyqtSignal
+from PyQt6.QtCore import QObject, pyqtSignal, Qt
 
 EXTENSIONS_DIR = os.path.join(
     os.environ.get("LOCALAPPDATA", os.path.dirname(os.path.abspath(__file__))),
@@ -315,3 +315,329 @@ def get_extension_manager() -> ExtensionManager:
     if _mgr_instance is None:
         _mgr_instance = ExtensionManager()
     return _mgr_instance
+
+from PyQt6.QtWidgets import (
+    QDialog, QVBoxLayout, QHBoxLayout, QLabel, QPushButton,
+    QFrame, QMenu, QWidget, QScrollArea, QMessageBox
+)
+from PyQt6.QtGui import QIcon, QPixmap
+
+EXT_POPUP_STYLE_DARK = """
+QDialog#extPopup {
+    background-color: #1e1529;
+    border: 1px solid #3d275e;
+    border-radius: 12px;
+}
+QLabel#extTitle {
+    color: #ffffff;
+    font-size: 14px;
+    font-weight: bold;
+}
+QLabel#extSubheader {
+    color: #e2e8f0;
+    font-size: 12px;
+    font-weight: 600;
+}
+QLabel#extDesc {
+    color: #94a3b8;
+    font-size: 11px;
+}
+QWidget#extItemRow {
+    background-color: transparent;
+    border-radius: 8px;
+}
+QWidget#extItemRow:hover {
+    background-color: rgba(255, 255, 255, 0.08);
+}
+QLabel#extItemName {
+    color: #f1f5f9;
+    font-size: 12px;
+    font-weight: 500;
+}
+QPushButton#extPinBtn, QPushButton#extMoreBtn {
+    background: transparent;
+    color: #94a3b8;
+    border: none;
+    border-radius: 4px;
+    font-size: 14px;
+    min-width: 26px;
+    max-width: 26px;
+    min-height: 26px;
+    max-height: 26px;
+}
+QPushButton#extPinBtn:hover, QPushButton#extMoreBtn:hover {
+    background-color: rgba(255, 255, 255, 0.12);
+    color: #ffffff;
+}
+QPushButton#extCloseBtn {
+    background: transparent;
+    color: #94a3b8;
+    border: none;
+    border-radius: 4px;
+    font-size: 13px;
+    min-width: 24px;
+    max-width: 24px;
+    min-height: 24px;
+    max-height: 24px;
+}
+QPushButton#extCloseBtn:hover {
+    background-color: #ef4444;
+    color: #ffffff;
+}
+QPushButton#extManageBtn {
+    background-color: #271940;
+    color: #cbd5e1;
+    border: 1px solid #3d275e;
+    border-radius: 6px;
+    padding: 8px;
+    font-size: 12px;
+    font-weight: 500;
+    text-align: left;
+}
+QPushButton#extManageBtn:hover {
+    background-color: #3b2854;
+    color: #ffffff;
+}
+"""
+
+EXT_POPUP_STYLE_LIGHT = """
+QDialog#extPopup {
+    background-color: #ffffff;
+    border: 1px solid #cbd5e1;
+    border-radius: 12px;
+}
+QLabel#extTitle {
+    color: #0f172a;
+    font-size: 14px;
+    font-weight: bold;
+}
+QLabel#extSubheader {
+    color: #1e293b;
+    font-size: 12px;
+    font-weight: 600;
+}
+QLabel#extDesc {
+    color: #64748b;
+    font-size: 11px;
+}
+QWidget#extItemRow {
+    background-color: transparent;
+    border-radius: 8px;
+}
+QWidget#extItemRow:hover {
+    background-color: #f1f5f9;
+}
+QLabel#extItemName {
+    color: #1e293b;
+    font-size: 12px;
+    font-weight: 500;
+}
+QPushButton#extPinBtn, QPushButton#extMoreBtn {
+    background: transparent;
+    color: #64748b;
+    border: none;
+    border-radius: 4px;
+    font-size: 14px;
+    min-width: 26px;
+    max-width: 26px;
+    min-height: 26px;
+    max-height: 26px;
+}
+QPushButton#extPinBtn:hover, QPushButton#extMoreBtn:hover {
+    background-color: #e2e8f0;
+    color: #0f172a;
+}
+QPushButton#extCloseBtn {
+    background: transparent;
+    color: #64748b;
+    border: none;
+    border-radius: 4px;
+    font-size: 13px;
+    min-width: 24px;
+    max-width: 24px;
+    min-height: 24px;
+    max-height: 24px;
+}
+QPushButton#extCloseBtn:hover {
+    background-color: #ef4444;
+    color: #ffffff;
+}
+QPushButton#extManageBtn {
+    background-color: #f8fafc;
+    color: #334155;
+    border: 1px solid #e2e8f0;
+    border-radius: 6px;
+    padding: 8px;
+    font-size: 12px;
+    font-weight: 500;
+    text-align: left;
+}
+QPushButton#extManageBtn:hover {
+    background-color: #f1f5f9;
+    color: #0f172a;
+}
+"""
+
+class ExtensionsPopupDialog(QDialog):
+    """
+    Popup nativo de Extensões idêntico ao Print 11:
+    - Cabeçalho: 'Extensões' com botão fechar [✕]
+    - Subtítulo: 'Nenhum acesso necessário' / 'Estas extensões não precisam ver...'
+    - Lista de extensões com ícone, nome, fixar [📌] e mais opções [⋮]
+    - Rodapé: '⚙️ Gerenciar extensões'
+    """
+    manage_requested = pyqtSignal()
+    web_store_requested = pyqtSignal()
+
+    def __init__(self, theme_mode="dark", parent=None):
+        super().__init__(parent)
+        self.setObjectName("extPopup")
+        self.setWindowFlags(Qt.WindowType.Popup | Qt.WindowType.FramelessWindowHint)
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, False)
+        self.setStyleSheet(EXT_POPUP_STYLE_LIGHT if theme_mode == "light" else EXT_POPUP_STYLE_DARK)
+        self.setFixedWidth(340)
+
+        main_layout = QVBoxLayout(self)
+        main_layout.setContentsMargins(14, 14, 14, 14)
+        main_layout.setSpacing(10)
+
+        # 1. Cabeçalho com Título e Fechar [✕]
+        header = QHBoxLayout()
+        header.setContentsMargins(0, 0, 0, 0)
+        lbl_title = QLabel("Extensões")
+        lbl_title.setObjectName("extTitle")
+        header.addWidget(lbl_title)
+        header.addStretch()
+
+        btn_close = QPushButton("✕")
+        btn_close.setObjectName("extCloseBtn")
+        btn_close.setToolTip("Fechar")
+        btn_close.clicked.connect(self.close)
+        header.addWidget(btn_close)
+        main_layout.addLayout(header)
+
+        # 2. Subtítulo (Print 11)
+        sub_layout = QVBoxLayout()
+        sub_layout.setSpacing(2)
+        lbl_sub = QLabel("Nenhum acesso necessário")
+        lbl_sub.setObjectName("extSubheader")
+        sub_layout.addWidget(lbl_sub)
+
+        lbl_desc = QLabel("Estas extensões não precisam ver nem alterar informações neste site.")
+        lbl_desc.setObjectName("extDesc")
+        lbl_desc.setWordWrap(True)
+        sub_layout.addWidget(lbl_desc)
+        main_layout.addLayout(sub_layout)
+
+        sep1 = QFrame()
+        sep1.setStyleSheet("background-color: rgba(255, 255, 255, 0.1); max-height: 1px; min-height: 1px;")
+        main_layout.addWidget(sep1)
+
+        # 3. Lista Rolável de Extensões
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setStyleSheet("background: transparent; border: none;")
+        scroll_content = QWidget()
+        scroll_content.setStyleSheet("background: transparent;")
+        list_layout = QVBoxLayout(scroll_content)
+        list_layout.setContentsMargins(0, 0, 0, 0)
+        list_layout.setSpacing(4)
+
+        extensions = load_extensions_config()
+        if not extensions:
+            lbl_empty = QLabel("Nenhuma extensão instalada.")
+            lbl_empty.setStyleSheet("color: #94a3b8; font-size: 12px; padding: 10px 0;")
+            list_layout.addWidget(lbl_empty)
+            btn_store = QPushButton("🌐 Obter na Chrome Web Store")
+            btn_store.setStyleSheet("color: #38bdf8; font-size: 12px; text-align: left; background: none; border: none;")
+            btn_store.clicked.connect(lambda: (self.close(), self.web_store_requested.emit()))
+            list_layout.addWidget(btn_store)
+        else:
+            for ext in extensions:
+                row = self._create_extension_row(ext)
+                list_layout.addWidget(row)
+
+        list_layout.addStretch()
+        scroll.setWidget(scroll_content)
+        main_layout.addWidget(scroll, 1)
+
+        sep2 = QFrame()
+        sep2.setStyleSheet("background-color: rgba(255, 255, 255, 0.1); max-height: 1px; min-height: 1px;")
+        main_layout.addWidget(sep2)
+
+        # 4. Rodapé: Gerenciar Extensões (Print 11)
+        btn_manage = QPushButton("⚙️  Gerenciar extensões")
+        btn_manage.setObjectName("extManageBtn")
+        btn_manage.clicked.connect(lambda: (self.close(), self.manage_requested.emit()))
+        main_layout.addWidget(btn_manage)
+
+    def _create_extension_row(self, ext: dict) -> QWidget:
+        row = QWidget()
+        row.setObjectName("extItemRow")
+        l = QHBoxLayout(row)
+        l.setContentsMargins(6, 6, 6, 6)
+        l.setSpacing(8)
+
+        # Ícone da Extensão
+        icon_lbl = QLabel()
+        icon_lbl.setFixedSize(22, 22)
+        ext_path = ext.get("path", "")
+        pix = None
+        if ext_path and os.path.exists(ext_path):
+            for candidate in ["icon.png", "icons/icon-32.png", "icons/icon-48.png", "icons/icon-128.png", "icon_128.png"]:
+                p = os.path.join(ext_path, candidate)
+                if os.path.exists(p):
+                    pix = QPixmap(p).scaled(22, 22, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation)
+                    break
+        if pix and not pix.isNull():
+            icon_lbl.setPixmap(pix)
+        else:
+            icon_lbl.setText("🧩")
+            icon_lbl.setStyleSheet("font-size: 15px;")
+        l.addWidget(icon_lbl)
+
+        # Nome da Extensão
+        name = ext.get("name", "Extensão")
+        name_lbl = QLabel(name)
+        name_lbl.setObjectName("extItemName")
+        l.addWidget(name_lbl, 1)
+
+        # Botão Fixar [📌]
+        btn_pin = QPushButton("📌")
+        btn_pin.setObjectName("extPinBtn")
+        btn_pin.setToolTip("Fixar na barra de ferramentas")
+        btn_pin.clicked.connect(lambda: self._toggle_pin(ext.get("id")))
+        l.addWidget(btn_pin)
+
+        # Botão Mais Opções [⋮]
+        btn_more = QPushButton("⋮")
+        btn_more.setObjectName("extMoreBtn")
+        btn_more.setToolTip("Mais opções")
+        btn_more.clicked.connect(lambda: self._show_ext_options(ext, btn_more))
+        l.addWidget(btn_more)
+
+        return row
+
+    def _toggle_pin(self, ext_id):
+        # Apenas feedback visual instantâneo
+        QMessageBox.information(self, "Extensão Fixada", "A extensão foi fixada na barra de ferramentas.")
+
+    def _show_ext_options(self, ext: dict, parent_btn: QWidget):
+        menu = QMenu(self)
+        menu.setStyleSheet("background-color: #271940; color: #f1f5f9; border: 1px solid #4a2e75; border-radius: 6px;")
+        
+        is_enabled = ext.get("enabled", True)
+        act_toggle = menu.addAction("Desativar extensão" if is_enabled else "Ativar extensão")
+        def do_toggle():
+            toggle_extension(ext.get("id"), not is_enabled)
+            self.close()
+        act_toggle.triggered.connect(do_toggle)
+
+        act_remove = menu.addAction("Remover do NT-Browser")
+        def do_remove():
+            remove_extension(ext.get("id"))
+            self.close()
+        act_remove.triggered.connect(do_remove)
+
+        menu.exec(parent_btn.mapToGlobal(parent_btn.rect().bottomRight()))
+

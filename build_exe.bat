@@ -23,6 +23,8 @@ if not exist "dist\NT-Browser\wv2_lib" (
     xcopy /e /i /y "wv2_lib" "dist\NT-Browser\wv2_lib" >nul 2>&1
 )
 
+xcopy /e /i /y "material_you_newtab" "dist\NT-Browser\material_you_newtab" >nul 2>&1
+
 copy /y "newtab.html" "dist\NT-Browser\" >nul 2>&1
 copy /y "logo.png" "dist\NT-Browser\" >nul 2>&1
 copy /y "logo_256.png" "dist\NT-Browser\" >nul 2>&1

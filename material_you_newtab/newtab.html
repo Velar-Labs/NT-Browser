@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#f4fbf8">
+  <title>New Tab</title>
+  <script src="js/boot.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto+Flex:opsz,wdth,wght@8..144,25..151,100..1000&display=swap">
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+  <div id="wallpaper" class="wallpaper" aria-hidden="true"></div>
+
+  <div class="app">
+    <header class="topbar">
+      <p id="greeting" class="greeting"></p>
+      <div class="toolbar" role="toolbar" aria-label="Page">
+        <button id="modeToggle" class="icon-btn ripple" type="button"></button>
+        <button id="openSettings" class="icon-btn icon-btn--tonal ripple" type="button" aria-label="Customize" title="Customize (,)"></button>
+      </div>
+    </header>
+
+    <main class="layout">
+      <aside id="dockStart" class="dock dock--start" aria-label="Weather and focus timer">
+        <article id="weatherWidget" class="card card--weather" aria-label="Weather"></article>
+        <article id="timerWidget" class="card card--timer" aria-label="Focus timer"></article>
+      </aside>
+
+      <section class="hero" aria-label="Clock and search">
+        <div id="clockWrap" class="clock-wrap">
+          <div id="clock" class="clock" role="timer" aria-live="off"></div>
+          <div class="glance">
+            <span id="glanceDate" class="glance__date"></span>
+            <button id="glanceWeather" class="glance__weather ripple" type="button" hidden></button>
+          </div>
+        </div>
+
+        <div id="searchWidget" class="search-wrap">
+          <form id="searchForm" class="search" role="search" autocomplete="off">
+            <div class="search__bar">
+              <span class="search__lead" aria-hidden="true"></span>
+              <input id="searchInput" class="search__input" type="text" name="q" spellcheck="false"
+                     aria-label="Search or type a URL" role="combobox" aria-autocomplete="list"
+                     aria-expanded="false" aria-controls="suggestions">
+              <div class="search__tools">
+                <button id="voiceBtn" class="icon-btn ripple" type="button" aria-label="Search by voice" title="Search by voice"></button>
+                <button id="lensBtn" class="icon-btn ripple" type="button" aria-label="Search with an image" title="Search with an image" aria-expanded="false" aria-controls="lensPanel"></button>
+                <button id="aiBtn" class="ai-toggle ripple" type="button" aria-pressed="false"></button>
+              </div>
+            </div>
+            <ul id="suggestions" class="suggestions" role="listbox" aria-label="Search suggestions" hidden></ul>
+          </form>
+          <div id="lensPanel" class="lens" role="dialog" aria-label="Search with an image" hidden></div>
+        </div>
+
+        <nav id="shortcutsWidget" class="shortcuts" aria-label="Shortcuts">
+          <ul id="shortcutGrid" class="shortcut-grid"></ul>
+        </nav>
+      </section>
+
+      <aside id="dockEnd" class="dock dock--end" aria-label="To-do list">
+        <article id="todoWidget" class="card card--todo" aria-label="To-do list"></article>
+      </aside>
+    </main>
+  </div>
+
+  <div id="scrim" class="scrim" hidden></div>
+  <aside id="settingsSheet" class="sheet" role="dialog" aria-modal="true" hidden></aside>
+
+  <dialog id="shortcutDialog" class="dialog">
+    <form method="dialog" class="dialog__form" novalidate>
+      <h2 class="dialog__title">Add shortcut</h2>
+      <label class="field-wrap">
+        <span class="field-wrap__label">Name</span>
+        <input class="field" name="scTitle" maxlength="40" placeholder="Optional">
+      </label>
+      <label class="field-wrap">
+        <span class="field-wrap__label">URL</span>
+        <input class="field" name="scUrl" required placeholder="example.com" inputmode="url">
+      </label>
+      <div class="field-wrap">
+        <span class="field-wrap__label" id="scShapeLabel">Shape</span>
+        <div class="shape-picker" role="radiogroup" aria-labelledby="scShapeLabel" data-sc-shapes></div>
+      </div>
+      <div class="dialog__actions">
+        <button type="button" class="btn btn--text btn--text-danger ripple" data-remove>Remove</button>
+        <span class="spacer"></span>
+        <button type="button" class="btn btn--text ripple" data-cancel>Cancel</button>
+        <button type="submit" class="btn btn--filled ripple">Save</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div id="voiceOverlay" class="voice" role="dialog" aria-modal="true" aria-labelledby="voiceStatus" hidden></div>
+
+  <div id="snackbar" class="snackbar" role="status" aria-live="polite"></div>
+
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>

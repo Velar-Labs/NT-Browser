@@ -199,6 +199,21 @@ class SingleWebView(QWidget):
         except Exception as e:
             print(f"[Ext] Erro ao registrar extensoes no perfil: {e}")
 
+        # Mapeia a nova guia Material You (Prints 05, 06, 07, 08)
+        import sys
+        base_app_dir = getattr(sys, '_MEIPASS', os.path.dirname(os.path.abspath(__file__)))
+        newtab_dir = os.path.join(base_app_dir, "material_you_newtab")
+        if not os.path.isdir(newtab_dir):
+            newtab_dir = os.path.join(os.path.dirname(sys.executable), "material_you_newtab")
+        if os.path.isdir(newtab_dir):
+            try:
+                import Microsoft.Web.WebView2.Core as Core
+                core.SetVirtualHostNameToFolderMapping(
+                    "newtab", newtab_dir, Core.CoreWebView2HostResourceAccessKind.Allow
+                )
+            except Exception as e:
+                print(f"[WV2] Erro ao mapear host newtab: {e}")
+
         # Se havia navegação pendente antes de terminar o init
         if self._pending_url:
             target = self._pending_url
