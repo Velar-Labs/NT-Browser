@@ -5,7 +5,7 @@ from PyQt6.QtGui import (
 )
 from PyQt6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QPushButton, QLabel,
-    QScrollArea, QFrame, QMenu
+    QScrollArea, QFrame, QMenu, QSizePolicy
 )
 
 VERTICAL_TABS_STYLE = """
@@ -23,7 +23,7 @@ QWidget#vScrollContent {
 QScrollBar:vertical {
     border: none;
     background: transparent;
-    width: 3px;
+    width: 2px;
     margin: 0;
 }
 QScrollBar::handle:vertical {
@@ -70,7 +70,6 @@ QPushButton#vChevronBtn:hover {
 QWidget#vTabItem {
     background-color: transparent;
     border-radius: 10px;
-    margin: 2px 4px;
 }
 QWidget#vTabItem:hover {
     background-color: rgba(255, 255, 255, 0.08);
@@ -200,13 +199,13 @@ class VerticalTabItem(QWidget):
 
         self.setObjectName("vTabItem")
         self.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.setFixedHeight(40)
+        self.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
 
         self.layout = QHBoxLayout(self)
-        self.layout.setContentsMargins(6, 3, 6, 3)
+        self.layout.setContentsMargins(6, 4, 6, 4)
         self.layout.setSpacing(8)
 
-        # Ícone do Favicon / Marca
+        # Ícone do Favicon / Marca (sempre centralizado)
         self.icon_lbl = QLabel()
         self.icon_lbl.setFixedSize(24, 24)
         self.icon_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
@@ -256,10 +255,10 @@ class VerticalTabItem(QWidget):
         self.title_lbl.setVisible(not is_collapsed)
         self.btn_close.setVisible(not is_collapsed)
         if is_collapsed:
-            self.setFixedWidth(42)
+            # Pílula compacta de 40x40 exatamente como no Print 02
+            self.setFixedSize(40, 40)
         else:
-            self.setMinimumWidth(180)
-            self.setMaximumWidth(230)
+            self.setFixedSize(200, 40)
 
     def mousePressEvent(self, event):
         if event.button() == Qt.MouseButton.LeftButton:
@@ -276,11 +275,11 @@ class VerticalTabItem(QWidget):
 
 class VerticalTabBar(QWidget):
     """
-    Barra Lateral de Abas Verticais exatamente idêntica ao Print 02:
+    Barra Lateral de Abas Verticais idêntica ao Print 02:
     - 50px de largura
     - Topo: Botões [ ← ] [ ↻ ] lado a lado
     - Abaixo: Botão [ v ]
-    - Lista de abas com ícones reais e destaque em pílula roxa (#7e22ce) na aba ativa
+    - Lista de abas com ícones 40x40 e destaque em pílula roxa (#7e22ce) na aba ativa
     - Separador fino
     - Botão [ + ] na base para nova guia
     """
@@ -368,7 +367,7 @@ class VerticalTabBar(QWidget):
 
     def set_collapsed_width(self, collapsed: bool):
         self.is_collapsed = collapsed
-        w = 52 if collapsed else 210
+        w = 50 if collapsed else 210
         self.setFixedWidth(w)
         self.btn_collapse.setText(">" if not collapsed else "v")
         for item in self.tab_items:
@@ -380,9 +379,9 @@ class VerticalTabBar(QWidget):
     def sync_with_tabs(self, tabs_widget):
         """Sincroniza toda a lista de abas com o widget de abas principal."""
         while self.tabs_layout.count():
-            w = self.tabs_layout.takeAt(0).widget()
-            if w:
-                w.deleteLater()
+            item = self.tabs_layout.takeAt(0)
+            if item.widget():
+                item.widget().deleteLater()
         self.tab_items.clear()
 
         count = tabs_widget.count()
@@ -394,9 +393,11 @@ class VerticalTabBar(QWidget):
             item.clicked.connect(self.tabSelected.emit)
             item.close_requested.connect(self.tabCloseRequested.emit)
             item.set_selected(i == curr)
-            self.tabs_layout.addWidget(item)
+            self.tabs_layout.addWidget(item, alignment=Qt.AlignmentFlag.AlignCenter if self.is_collapsed else Qt.AlignmentFlag.AlignLeft)
             self.tab_items.append(item)
 
+        # Adiciona stretch no fim para impedir que os itens estiquem verticalmente!
+        self.tabs_layout.addStretch(1)
         self.current_idx = curr
 
     def set_current_index(self, index: int):

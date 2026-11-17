@@ -23,6 +23,55 @@ from favicon_service import get_favicon_service
 
 user32 = ctypes.windll.user32
 
+_shared_env = None
+_env_callbacks = []
+_env_timer = None
+
+def get_shared_wv2_environment(callback):
+    """Cria e compartilha o ambiente CoreWebView2 com AreBrowserExtensionsEnabled = True."""
+    global _shared_env, _env_timer
+    if _shared_env is not None:
+        callback(_shared_env)
+        return
+    _env_callbacks.append(callback)
+    if _env_timer is None:
+        import Microsoft.Web.WebView2.Core as Core
+        profile_dir = os.path.join(os.environ.get('LOCALAPPDATA', '.'), 'NTBrowser', 'User Data')
+        os.makedirs(profile_dir, exist_ok=True)
+        options = Core.CoreWebView2EnvironmentOptions()
+        options.AreBrowserExtensionsEnabled = True
+        options.AdditionalBrowserArguments = (
+            "--autoplay-policy=no-user-gesture-required "
+            "--enable-gpu-rasterization "
+            "--enable-zero-copy "
+            "--memory-model=low "
+            "--process-per-site "
+            "--renderer-process-limit=4 "
+            "--enable-features=WebContentsDiscarding,TabDiscarding,HighEfficiencyModeAvailable "
+            "--disable-features=IsolateOrigins,site-per-process "
+            "--js-flags=--max-old-space-size=256"
+        )
+        task = Core.CoreWebView2Environment.CreateAsync(None, profile_dir, options)
+        def _poll():
+            global _shared_env, _env_timer
+            if task.IsCompleted:
+                if _env_timer:
+                    _env_timer.stop()
+                    _env_timer = None
+                if not task.Exception:
+                    _shared_env = task.Result
+                cbs = list(_env_callbacks)
+                _env_callbacks.clear()
+                for cb in cbs:
+                    try:
+                        cb(_shared_env)
+                    except Exception as e:
+                        print(f"[WV2] Erro no callback de ambiente: {e}")
+        _env_timer = QTimer()
+        _env_timer.setInterval(40)
+        _env_timer.timeout.connect(_poll)
+        _env_timer.start()
+
 GWL_STYLE = -16
 WS_CHILD = 0x40000000
 WS_VISIBLE = 0x10000000
@@ -83,8 +132,8 @@ class SingleWebView(QWidget):
         self.wv.NavigationCompleted += self._on_nav_completed
         self.wv.SourceChanged += self._on_source_changed
 
-        # Inicializa o motor CoreWebView2 assincronamente
-        self.wv.EnsureCoreWebView2Async(None)
+        # Inicializa o motor CoreWebView2 assincronamente com ambiente compartilhado (Extensões ativadas)
+        get_shared_wv2_environment(lambda env: self.wv.EnsureCoreWebView2Async(env) if env else self.wv.EnsureCoreWebView2Async(None))
 
     def _on_core_init(self, sender, args):
         if not args.IsSuccess:

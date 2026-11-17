@@ -427,16 +427,22 @@ class MainWindow(QMainWindow):
         if self.isMaximized():
             self.showNormal()
             self.tabs.btn_win_max.setText("□")
+            if hasattr(self, 'btn_tb_max'):
+                self.btn_tb_max.setText("□")
         else:
             self.showMaximized()
             self.tabs.btn_win_max.setText("❐")
+            if hasattr(self, 'btn_tb_max'):
+                self.btn_tb_max.setText("❐")
 
     def changeEvent(self, event):
         if event.type() == event.Type.WindowStateChange:
-            if self.isMaximized():
-                self.tabs.btn_win_max.setText("❐")
-            else:
-                self.tabs.btn_win_max.setText("□")
+            is_max = self.isMaximized()
+            txt = "❐" if is_max else "□"
+            if hasattr(self, 'tabs') and hasattr(self.tabs, 'btn_win_max'):
+                self.tabs.btn_win_max.setText(txt)
+            if hasattr(self, 'btn_tb_max'):
+                self.btn_tb_max.setText(txt)
         super().changeEvent(event)
 
 
@@ -545,6 +551,38 @@ class MainWindow(QMainWindow):
         self.btn_menu.setToolTip("Personalizar e controlar o NT-Browser")
         self.btn_menu.clicked.connect(self.show_app_menu)
         self.toolbar.addWidget(self.btn_menu)
+
+        # Controles de Janela na Barra de Ferramentas (Sempre visíveis em modo Abas Verticais)
+        self.win_controls_widget = QWidget()
+        self.win_controls_widget.setObjectName("winControlsContainer")
+        wc_layout = QHBoxLayout(self.win_controls_widget)
+        wc_layout.setContentsMargins(4, 0, 0, 0)
+        wc_layout.setSpacing(0)
+
+        self.btn_tb_min = QPushButton("—")
+        self.btn_tb_min.setObjectName("winBtnMin")
+        self.btn_tb_min.setToolTip("Minimizar")
+        self.btn_tb_min.setFixedSize(36, 28)
+        self.btn_tb_min.clicked.connect(self.showMinimized)
+        wc_layout.addWidget(self.btn_tb_min)
+
+        self.btn_tb_max = QPushButton("□")
+        self.btn_tb_max.setObjectName("winBtnMax")
+        self.btn_tb_max.setToolTip("Maximizar / Restaurar")
+        self.btn_tb_max.setFixedSize(36, 28)
+        self.btn_tb_max.clicked.connect(self.toggle_maximize)
+        wc_layout.addWidget(self.btn_tb_max)
+
+        self.btn_tb_close = QPushButton("✕")
+        self.btn_tb_close.setObjectName("winBtnClose")
+        self.btn_tb_close.setToolTip("Fechar")
+        self.btn_tb_close.setFixedSize(42, 28)
+        self.btn_tb_close.clicked.connect(self.close)
+        wc_layout.addWidget(self.btn_tb_close)
+
+        self.toolbar.addWidget(self.win_controls_widget)
+        if not self.use_vertical_tabs:
+            self.win_controls_widget.hide()
 
         # 4. Barra de Favoritos (Abaixo da navegação)
         self.bookmarks_toolbar = QToolBar("Favoritos", self)
@@ -1012,8 +1050,12 @@ class MainWindow(QMainWindow):
             self.vertical_tabs.show()
             self.vertical_tabs.sync_with_tabs(self.tabs)
             self.sidebar.hide()
-            self.statusBar().showMessage("Abas Verticais na Lateral ativadas (Print 05)", 3000)
+            if hasattr(self, 'win_controls_widget'):
+                self.win_controls_widget.show()
+            self.statusBar().showMessage("Abas Verticais na Lateral ativadas (Print 02)", 3000)
         else:
+            if hasattr(self, 'win_controls_widget'):
+                self.win_controls_widget.hide()
             self.vertical_tabs.hide()
             self.tabs.tab_strip.show()
             self.statusBar().showMessage("Abas no Topo ativadas", 3000)
