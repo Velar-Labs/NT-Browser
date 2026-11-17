@@ -170,6 +170,7 @@ class SettingsDialog(QDialog):
     clear_ram_requested = pyqtSignal()
     theme_changed = pyqtSignal(str)
     theme_mode_changed = pyqtSignal(str)
+    translate_toggled = pyqtSignal(bool)
     open_url_requested = pyqtSignal(str)
 
     def __init__(self, parent=None, current_search_engine="DuckDuckGo"):
@@ -227,17 +228,18 @@ class SettingsDialog(QDialog):
             ("👤  Perfis", 0),
             ("🔑  Senhas e preenchimento", 1),
             ("🛡️  Privacidade, pesquisa e serviços", 2),
-            ("🤖  NT-Shield e IA", 3),
-            ("🎨  Aparência", 4),
-            ("🗔  Navegador padrão", 5),
-            ("🏠  Início e nova guia", 6),
-            ("🌐  Idiomas", 7),
-            ("📥  Downloads", 8),
-            ("♿  Acessibilidade", 9),
-            ("💻  Sistema e desempenho", 10),
-            ("🔄  Restaurar configurações", 11),
-            ("🧩  Extensões", 12),
-            ("ℹ️  Sobre o NT-Browser", 13),
+            ("🔒  Segurança", 3),
+            ("🤖  NT-Shield e IA", 4),
+            ("🎨  Aparência", 5),
+            ("🗔  Navegador padrão", 6),
+            ("🏠  Início e nova guia", 7),
+            ("🌐  Idiomas", 8),
+            ("📥  Downloads", 9),
+            ("♿  Acessibilidade", 10),
+            ("💻  Sistema e desempenho", 11),
+            ("🔄  Restaurar configurações", 12),
+            ("🧩  Extensões", 13),
+            ("ℹ️  Sobre o NT-Browser", 14),
         ]
 
         for title, idx in self.categories:
@@ -252,17 +254,18 @@ class SettingsDialog(QDialog):
         self.stack.addWidget(self._create_profiles_page())           # 0
         self.stack.addWidget(self._create_passwords_page())          # 1
         self.stack.addWidget(self._create_privacy_page())            # 2
-        self.stack.addWidget(self._create_shield_page())             # 3
-        self.stack.addWidget(self._create_appearance_page())         # 4
-        self.stack.addWidget(self._create_default_browser_page())    # 5
-        self.stack.addWidget(self._create_startup_page())            # 6
-        self.stack.addWidget(self._create_languages_page())          # 7
-        self.stack.addWidget(self._create_downloads_page())          # 8
-        self.stack.addWidget(self._create_accessibility_page())      # 9
-        self.stack.addWidget(self._create_system_page())             # 10
-        self.stack.addWidget(self._create_reset_page())              # 11
-        self.stack.addWidget(self._create_extensions_page())         # 12
-        self.stack.addWidget(self._create_about_page())              # 13
+        self.stack.addWidget(self._create_security_page())           # 3 (Print 10)
+        self.stack.addWidget(self._create_shield_page())             # 4
+        self.stack.addWidget(self._create_appearance_page())         # 5
+        self.stack.addWidget(self._create_default_browser_page())    # 6
+        self.stack.addWidget(self._create_startup_page())            # 7
+        self.stack.addWidget(self._create_languages_page())          # 8
+        self.stack.addWidget(self._create_downloads_page())          # 9
+        self.stack.addWidget(self._create_accessibility_page())      # 10
+        self.stack.addWidget(self._create_system_page())             # 11
+        self.stack.addWidget(self._create_reset_page())              # 12
+        self.stack.addWidget(self._create_extensions_page())         # 13
+        self.stack.addWidget(self._create_about_page())              # 14
 
         body_layout.addWidget(self.stack, stretch=1)
         main_layout.addWidget(body, stretch=1)
@@ -458,7 +461,208 @@ class SettingsDialog(QDialog):
 
         return self._wrap_scroll(w)
 
-    # 3. NT-Shield e IA
+    # 3. Segurança (Print 10)
+    def _create_security_page(self) -> QWidget:
+        w = QWidget()
+        l = QVBoxLayout(w)
+        l.setContentsMargins(32, 28, 32, 28)
+        l.setAlignment(Qt.AlignmentFlag.AlignTop)
+
+        # Cabeçalho com botão voltar e ajuda (Print 10)
+        h_layout = QHBoxLayout()
+        btn_back = QPushButton("←")
+        btn_back.setFixedSize(28, 28)
+        btn_back.setStyleSheet("background: transparent; border: none; font-size: 18px; color: #ffffff;")
+        btn_back.setCursor(Qt.CursorShape.PointingHandCursor)
+        btn_back.clicked.connect(lambda: self.sidebar.setCurrentRow(2))
+        h_layout.addWidget(btn_back)
+
+        h = QLabel("Segurança")
+        h.setObjectName("pageHeader")
+        h.setStyleSheet("font-size: 20px; font-weight: bold; color: #ffffff; margin-bottom: 0px;")
+        h_layout.addWidget(h)
+        h_layout.addStretch()
+
+        btn_help = QPushButton("?")
+        btn_help.setFixedSize(26, 26)
+        btn_help.setStyleSheet("background: transparent; border: 1px solid #4a3466; border-radius: 13px; color: #94a3b8; font-size: 13px; font-weight: bold;")
+        btn_help.setToolTip("Ajuda sobre recursos de segurança")
+        btn_help.clicked.connect(lambda: QMessageBox.information(
+            self, "Segurança no NT-Browser",
+            "O NT-Browser protege sua navegação através de:\n"
+            "• Proteção padrão contra phishing, downloads perigosos e extensões nocivas;\n"
+            "• DNS Seguro com suporte a DoH (DNS sobre HTTPS);\n"
+            "• Isolamento de processos e aceleração V8 segura;\n"
+            "• Acesso direto ao Gerenciador de Certificados SSL do Windows."
+        ))
+        h_layout.addWidget(btn_help)
+        l.addLayout(h_layout)
+        l.addSpacing(16)
+
+        # 1. Card Navegação Segura (Print 10)
+        nav_card = QFrame()
+        nav_card.setObjectName("settingCard")
+        nav_layout = QVBoxLayout(nav_card)
+        nav_layout.setContentsMargins(18, 16, 18, 16)
+        nav_layout.setSpacing(12)
+
+        sec_title = QLabel("Navegação Segura")
+        sec_title.setStyleSheet("font-size: 14px; font-weight: bold; color: #ffffff;")
+        nav_layout.addWidget(sec_title)
+
+        # Radio 1: Proteção padrão
+        r1_layout = QVBoxLayout()
+        r1_layout.setSpacing(2)
+        r1 = QRadioButton("Proteção padrão")
+        r1.setChecked(True)
+        r1.setStyleSheet("font-weight: 600; color: #ffffff; font-size: 13px;")
+        r1_desc = QLabel("Proteção contra sites, downloads e extensões que são conhecidos como perigosos.")
+        r1_desc.setStyleSheet("color: #94a3b8; font-size: 11px; margin-left: 24px;")
+        r1_desc.setWordWrap(True)
+        r1_layout.addWidget(r1)
+        r1_layout.addWidget(r1_desc)
+        nav_layout.addLayout(r1_layout)
+
+        div1 = QFrame()
+        div1.setFixedHeight(1)
+        div1.setStyleSheet("background-color: #3b2852;")
+        nav_layout.addWidget(div1)
+
+        # Radio 2: Sem proteção (não recomendado)
+        r2_layout = QVBoxLayout()
+        r2_layout.setSpacing(2)
+        r2 = QRadioButton("Sem proteção (não recomendado)")
+        r2.setStyleSheet("font-weight: 600; color: #fca5a5; font-size: 13px;")
+        r2_desc = QLabel("Não o protege contra sites, downloads e extensões nocivos")
+        r2_desc.setStyleSheet("color: #94a3b8; font-size: 11px; margin-left: 24px;")
+        r2_desc.setWordWrap(True)
+        r2_layout.addWidget(r2)
+        r2_layout.addWidget(r2_desc)
+        nav_layout.addLayout(r2_layout)
+
+        self.sec_group = QButtonGroup(self)
+        self.sec_group.addButton(r1, 1)
+        self.sec_group.addButton(r2, 2)
+
+        l.addWidget(nav_card)
+        l.addSpacing(14)
+
+        # 2. Card Avançadas (Print 10)
+        adv_card = QFrame()
+        adv_card.setObjectName("settingCard")
+        adv_layout = QVBoxLayout(adv_card)
+        adv_layout.setContentsMargins(18, 16, 18, 16)
+        adv_layout.setSpacing(12)
+
+        adv_title = QLabel("Avançadas")
+        adv_title.setStyleSheet("font-size: 14px; font-weight: bold; color: #ffffff;")
+        adv_layout.addWidget(adv_title)
+
+        # Row 1: Usar DNS seguro (com toggle pill e seletor de DNS)
+        dns_row = QHBoxLayout()
+        dns_info = QVBoxLayout()
+        dns_info.setSpacing(3)
+        dns_title = QLabel("Usar DNS seguro")
+        dns_title.setStyleSheet("font-weight: 600; color: #ffffff; font-size: 13px;")
+        dns_desc = QLabel("Dificulte para as pessoas com acesso ao seu tráfego da Internet saber quais sites você visita. O navegador usa uma conexão segura para procurar o endereço IP de um site no DNS (Sistema de Nomes de Domínio).")
+        dns_desc.setStyleSheet("color: #94a3b8; font-size: 11px;")
+        dns_desc.setWordWrap(True)
+        dns_info.addWidget(dns_title)
+        dns_info.addWidget(dns_desc)
+        dns_row.addLayout(dns_info, stretch=1)
+
+        chk_doh = QCheckBox("Ativado")
+        chk_doh.setChecked(True)
+        chk_doh.setStyleSheet("color: #c084fc; font-weight: bold;")
+        dns_row.addWidget(chk_doh)
+        adv_layout.addLayout(dns_row)
+
+        # Sub-row Seletor de provedor de DNS
+        provider_row = QHBoxLayout()
+        provider_row.setContentsMargins(0, 4, 0, 0)
+        p_lbl = QLabel("Selecionar provedor de DNS")
+        p_lbl.setStyleSheet("color: #e2e8f0; font-size: 12px; font-weight: 500;")
+        provider_row.addWidget(p_lbl)
+        provider_row.addStretch()
+
+        combo_dns = QComboBox()
+        combo_dns.addItems([
+            "Padrão do SO (quando disponível)",
+            "Cloudflare (1.1.1.1 - Rápido)",
+            "Google (8.8.8.8 - Confiável)",
+            "OpenDNS (Cisco - Proteção Familiar)",
+            "Quad9 (9.9.9.9 - Bloqueio de Malware)"
+        ])
+        combo_dns.setFixedWidth(240)
+        combo_dns.setStyleSheet("background-color: #1e1330; color: #ffffff; border: 1px solid #4a3466; border-radius: 6px; padding: 5px 10px; font-size: 12px;")
+        provider_row.addWidget(combo_dns)
+        adv_layout.addLayout(provider_row)
+
+        div2 = QFrame()
+        div2.setFixedHeight(1)
+        div2.setStyleSheet("background-color: #3b2852;")
+        adv_layout.addWidget(div2)
+
+        # Row 2: Gerenciar a otimização e segurança de JavaScript
+        js_row = QHBoxLayout()
+        js_info = QVBoxLayout()
+        js_info.setSpacing(3)
+        js_title = QLabel("Gerenciar a otimização e segurança de JavaScript")
+        js_title.setStyleSheet("font-weight: 600; color: #ffffff; font-size: 13px;")
+        js_desc = QLabel("Deixa os sites mais rápidos com o mecanismo V8, mas o navegador fica um pouco menos resistente a ataques. Esta configuração está ativada.")
+        js_desc.setStyleSheet("color: #94a3b8; font-size: 11px;")
+        js_desc.setWordWrap(True)
+        js_info.addWidget(js_title)
+        js_info.addWidget(js_desc)
+        js_row.addLayout(js_info, stretch=1)
+
+        btn_js = QPushButton("›")
+        btn_js.setFixedSize(30, 30)
+        btn_js.setCursor(Qt.CursorShape.PointingHandCursor)
+        btn_js.setStyleSheet("background: transparent; border: none; font-size: 20px; color: #cbd5e1;")
+        btn_js.clicked.connect(lambda: QMessageBox.information(
+            self, "Otimização JavaScript V8",
+            "Mecanismo V8 JIT ativado.\nSeus sites carregam com aceleração máxima de compilação Just-In-Time."
+        ))
+        js_row.addWidget(btn_js)
+        adv_layout.addLayout(js_row)
+
+        div3 = QFrame()
+        div3.setFixedHeight(1)
+        div3.setStyleSheet("background-color: #3b2852;")
+        adv_layout.addWidget(div3)
+
+        # Row 3: Gerenciar certificados (Print 10)
+        cert_row = QHBoxLayout()
+        cert_info = QVBoxLayout()
+        cert_info.setSpacing(3)
+        cert_title = QLabel("Gerenciar certificados")
+        cert_title.setStyleSheet("font-weight: 600; color: #ffffff; font-size: 13px;")
+        cert_desc = QLabel("Gerencia configurações e certificados HTTPS/SSL")
+        cert_desc.setStyleSheet("color: #94a3b8; font-size: 11px;")
+        cert_info.addWidget(cert_title)
+        cert_info.addWidget(cert_desc)
+        cert_row.addLayout(cert_info, stretch=1)
+
+        import subprocess
+        btn_cert = QPushButton("↗")
+        btn_cert.setToolTip("Abrir Gerenciador de Certificados do Windows")
+        btn_cert.setFixedSize(32, 28)
+        btn_cert.setCursor(Qt.CursorShape.PointingHandCursor)
+        btn_cert.setStyleSheet("background-color: #3b2854; color: #cbd5e1; border: 1px solid #523875; border-radius: 6px; font-size: 14px; font-weight: bold;")
+        def open_certmgr():
+            try:
+                subprocess.Popen("certmgr.msc", shell=True)
+            except Exception as e:
+                QMessageBox.warning(self, "Aviso", f"Não foi possível abrir o gerenciador de certificados:\n{e}")
+        btn_cert.clicked.connect(open_certmgr)
+        cert_row.addWidget(btn_cert)
+        adv_layout.addLayout(cert_row)
+
+        l.addWidget(adv_card)
+        return self._wrap_scroll(w)
+
+    # 4. NT-Shield e IA
     def _create_shield_page(self) -> QWidget:
         w = QWidget()
         l = QVBoxLayout(w)
@@ -479,7 +683,7 @@ class SettingsDialog(QDialog):
 
         return self._wrap_scroll(w)
 
-    # 4. Aparência (Print 05)
+    # 5. Aparência (Print 07)
     def _create_appearance_page(self) -> QWidget:
         w = QWidget()
         l = QVBoxLayout(w)
@@ -533,14 +737,16 @@ class SettingsDialog(QDialog):
         t_card_layout.addLayout(t_btns_layout)
         l.addWidget(theme_card)
 
-        # Paleta de Cores (Print 05)
+        # Paleta de Cores (Print 07 - Todas as 7 cores selecionáveis)
         color_card = QFrame()
         color_card.setObjectName("settingCard")
         c_layout = QVBoxLayout(color_card)
-        c_layout.addWidget(QLabel("Escolha a cor de destaque do navegador:"))
+        c_lbl = QLabel("Escolha a cor de destaque do navegador:")
+        c_lbl.setObjectName("cardTitle")
+        c_layout.addWidget(c_lbl)
 
         palette = QHBoxLayout()
-        palette.setSpacing(10)
+        palette.setSpacing(12)
         colors = [
             ("Roxo Escuro", "#9333ea"),
             ("Vinho Brave", "#831843"),
@@ -550,20 +756,41 @@ class SettingsDialog(QDialog):
             ("Rosa Neon", "#db2777"),
             ("Preto Puro", "#0f172a"),
         ]
+
+        self.color_buttons = []
+        def select_color(col, clicked_btn):
+            for b, c in self.color_buttons:
+                if b == clicked_btn:
+                    b.setStyleSheet(f"background-color: {c}; border-radius: 19px; border: 3px solid #ffffff; outline: none; font-size: 14px; font-weight: bold; color: #ffffff;")
+                    b.setText("✓")
+                else:
+                    b.setStyleSheet(f"background-color: {c}; border-radius: 19px; border: 2px solid rgba(255,255,255,0.35); outline: none;")
+                    b.setText("")
+            self.theme_changed.emit(col)
+
         for name, col in colors:
             btn = QPushButton()
-            btn.setFixedSize(36, 36)
-            btn.setStyleSheet(f"background-color: {col}; border-radius: 18px; border: 2px solid #ffffff;")
+            btn.setFixedSize(38, 38)
+            btn.setCursor(Qt.CursorShape.PointingHandCursor)
+            btn.setStyleSheet(f"background-color: {col}; border-radius: 19px; border: 2px solid rgba(255,255,255,0.35);")
             btn.setToolTip(name)
-            btn.clicked.connect(lambda _, c=col: self.theme_changed.emit(c))
+            btn.clicked.connect(lambda _, c=col, b=btn: select_color(c, b))
             palette.addWidget(btn)
+            self.color_buttons.append((btn, col))
+
+        # Ativa visualmente o primeiro botão por padrão
+        if self.color_buttons:
+            self.color_buttons[0][0].setText("✓")
+            self.color_buttons[0][0].setStyleSheet(f"background-color: {self.color_buttons[0][1]}; border-radius: 19px; border: 3px solid #ffffff; font-size: 14px; font-weight: bold; color: #ffffff;")
+
         palette.addStretch()
         c_layout.addLayout(palette)
         l.addWidget(color_card)
 
         chk_vtabs = QCheckBox("Ativado")
+        chk_vtabs.setChecked(True)
         chk_vtabs.toggled.connect(self.vertical_tabs_changed.emit)
-        l.addWidget(self._create_card("Abas Verticais na Lateral (Print 05)", "Exibe a lista de abas verticalmente na lateral esquerda em vez do topo.", chk_vtabs))
+        l.addWidget(self._create_card("Abas Verticais na Lateral", "Exibe a lista de abas verticalmente na lateral esquerda em vez do topo.", chk_vtabs))
 
         chk_bookmarks = QCheckBox("Sempre exibir")
         chk_bookmarks.setChecked(True)
@@ -653,6 +880,7 @@ class SettingsDialog(QDialog):
 
         chk_trans = QCheckBox("Ativado")
         chk_trans.setChecked(True)
+        chk_trans.toggled.connect(self.translate_toggled.emit)
         l.addWidget(self._create_card("Oferecer para traduzir páginas", "Traduz páginas que não estão no seu idioma preferido.", chk_trans))
 
         return self._wrap_scroll(w)

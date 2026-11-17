@@ -211,8 +211,13 @@ QPushButton#vNewTabBtn:hover {
 VERTICAL_TABS_STYLE = VERTICAL_TABS_STYLE_DARK
 
 def get_brand_icon(url_or_title: str, default_icon: QIcon = None) -> QIcon:
-    """Gera ícone de alta fidelidade para marcas conhecidas (YouTube, WhatsApp, SZ.chat)."""
+    """Gera ícone de alta fidelidade para marcas conhecidas ou com a inicial colorida do site."""
+    if default_icon and not default_icon.isNull():
+        return default_icon
+
     text = (url_or_title or "").lower()
+
+    # 1. YouTube
     if "youtube.com" in text or "youtube" in text:
         pix = QPixmap(26, 26)
         pix.fill(Qt.GlobalColor.transparent)
@@ -227,6 +232,7 @@ def get_brand_icon(url_or_title: str, default_icon: QIcon = None) -> QIcon:
         p.end()
         return QIcon(pix)
 
+    # 2. WhatsApp
     if "whatsapp.com" in text or "whatsapp" in text:
         pix = QPixmap(26, 26)
         pix.fill(Qt.GlobalColor.transparent)
@@ -249,6 +255,7 @@ def get_brand_icon(url_or_title: str, default_icon: QIcon = None) -> QIcon:
         p.end()
         return QIcon(pix)
 
+    # 3. SZ.chat / Netfibra Atendimento
     if "sz.chat" in text or "netfibratelecom" in text or "atendimento" in text:
         pix = QPixmap(26, 26)
         pix.fill(Qt.GlobalColor.transparent)
@@ -263,19 +270,130 @@ def get_brand_icon(url_or_title: str, default_icon: QIcon = None) -> QIcon:
         p.end()
         return QIcon(pix)
 
-    if default_icon and not default_icon.isNull():
-        return default_icon
+    # 4. Google Planilhas / Docs / Relatório
+    if "planilhas" in text or "sheets" in text or "spreadsheets" in text or "relatório" in text or "relatorio" in text:
+        pix = QPixmap(26, 26)
+        pix.fill(Qt.GlobalColor.transparent)
+        p = QPainter(pix)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        p.setBrush(QColor("#0f9d58"))
+        p.setPen(Qt.PenStyle.NoPen)
+        p.drawRoundedRect(QRectF(2, 2, 22, 22), 5, 5)
+        p.setPen(QPen(QColor("#ffffff"), 1.8))
+        p.drawLine(QPointF(6, 9), QPointF(20, 9))
+        p.drawLine(QPointF(6, 13), QPointF(20, 13))
+        p.drawLine(QPointF(6, 17), QPointF(20, 17))
+        p.drawLine(QPointF(11, 6), QPointF(11, 20))
+        p.end()
+        return QIcon(pix)
 
-    # Ícone padrão de globo bonito
+    # 5. Google / Pesquisa
+    if "google.com" in text or "google" in text:
+        pix = QPixmap(26, 26)
+        pix.fill(Qt.GlobalColor.transparent)
+        p = QPainter(pix)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        p.setBrush(QColor("#ffffff"))
+        p.setPen(Qt.PenStyle.NoPen)
+        p.drawRoundedRect(QRectF(1, 1, 24, 24), 6, 6)
+        p.setPen(QPen(QColor("#4285f4"), 2.6, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+        p.drawArc(QRectF(5, 5, 16, 16), 45 * 16, 270 * 16)
+        p.drawLine(QPointF(13, 13), QPointF(20, 13))
+        p.end()
+        return QIcon(pix)
+
+    # 6. Globo / G1
+    if "globo" in text or "g1" in text:
+        pix = QPixmap(26, 26)
+        pix.fill(Qt.GlobalColor.transparent)
+        p = QPainter(pix)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        p.setBrush(QColor("#0055ff"))
+        p.setPen(Qt.PenStyle.NoPen)
+        p.drawRoundedRect(QRectF(2, 2, 22, 22), 6, 6)
+        p.setBrush(QColor("#ffffff"))
+        p.drawEllipse(QRectF(7, 7, 12, 12))
+        p.setBrush(QColor("#0055ff"))
+        p.drawEllipse(QRectF(10, 10, 6, 6))
+        p.end()
+        return QIcon(pix)
+
+    # 7. Alibaba / AliExpress
+    if "alibaba" in text or "aliexpress" in text:
+        pix = QPixmap(26, 26)
+        pix.fill(Qt.GlobalColor.transparent)
+        p = QPainter(pix)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        p.setBrush(QColor("#ff6000"))
+        p.setPen(Qt.PenStyle.NoPen)
+        p.drawRoundedRect(QRectF(2, 2, 22, 22), 6, 6)
+        p.setPen(QPen(QColor("#ffffff"), 2.4, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+        p.drawArc(QRectF(7, 7, 12, 12), 40 * 16, 270 * 16)
+        p.end()
+        return QIcon(pix)
+
+    # 8. ChatGPT / IA
+    if "chatgpt" in text or "openai" in text:
+        pix = QPixmap(26, 26)
+        pix.fill(Qt.GlobalColor.transparent)
+        p = QPainter(pix)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        p.setBrush(QColor("#10a37f"))
+        p.setPen(Qt.PenStyle.NoPen)
+        p.drawRoundedRect(QRectF(2, 2, 22, 22), 6, 6)
+        p.setPen(QPen(QColor("#ffffff"), 2))
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.drawEllipse(QRectF(8, 8, 10, 10))
+        p.end()
+        return QIcon(pix)
+
+    # 9. DuckDuckGo
+    if "duckduckgo" in text:
+        pix = QPixmap(26, 26)
+        pix.fill(Qt.GlobalColor.transparent)
+        p = QPainter(pix)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        p.setBrush(QColor("#de5833"))
+        p.setPen(Qt.PenStyle.NoPen)
+        p.drawRoundedRect(QRectF(2, 2, 22, 22), 6, 6)
+        p.setBrush(QColor("#ffffff"))
+        p.drawEllipse(QRectF(8, 7, 10, 10))
+        p.end()
+        return QIcon(pix)
+
+    # 10. Ícone moderno com a inicial do site (Print 01 sem bugs)
+    first_char = "?"
+    for word in (url_or_title or "Nova Guia").split():
+        clean = "".join(c for c in word if c.isalnum())
+        if clean:
+            first_char = clean[0].upper()
+            break
+    
+    # Cores agradáveis baseadas na inicial
+    colors_map = {
+        'A': '#f97316', 'B': '#3b82f6', 'C': '#06b6d4', 'D': '#8b5cf6',
+        'E': '#10b981', 'F': '#2563eb', 'G': '#ef4444', 'H': '#ec4899',
+        'I': '#6366f1', 'J': '#f59e0b', 'K': '#84cc16', 'L': '#14b8a6',
+        'M': '#e11d48', 'N': '#9333ea', 'O': '#ea580c', 'P': '#0284c7',
+        'Q': '#7c3aed', 'R': '#16a34a', 'S': '#0891b2', 'T': '#059669',
+        'U': '#d97706', 'V': '#4f46e5', 'W': '#25d366', 'X': '#18181b',
+        'Y': '#dc2626', 'Z': '#0284c7'
+    }
+    bg_color = colors_map.get(first_char, "#3f3f46")
+
     pix = QPixmap(26, 26)
     pix.fill(Qt.GlobalColor.transparent)
     p = QPainter(pix)
     p.setRenderHint(QPainter.RenderHint.Antialiasing)
-    p.setPen(QPen(QColor("#94a3b8"), 1.8))
-    p.setBrush(Qt.BrushStyle.NoBrush)
-    p.drawEllipse(QRectF(3, 3, 20, 20))
-    p.drawLine(QPointF(3, 13), QPointF(23, 13))
-    p.drawEllipse(QRectF(8, 3, 10, 20))
+    p.setBrush(QColor(bg_color))
+    p.setPen(Qt.PenStyle.NoPen)
+    p.drawRoundedRect(QRectF(2, 2, 22, 22), 6, 6)
+    p.setPen(QColor("#ffffff"))
+    font = p.font()
+    font.setBold(True)
+    font.setPixelSize(13)
+    p.setFont(font)
+    p.drawText(QRectF(2, 2, 22, 22), Qt.AlignmentFlag.AlignCenter, first_char)
     p.end()
     return QIcon(pix)
 
@@ -390,14 +508,18 @@ class VerticalTabBar(QWidget):
         main_layout.setSpacing(6)
         main_layout.setAlignment(Qt.AlignmentFlag.AlignTop)
 
-        # 1. Topo: Botão de Alternar / Expandir [ ◨ ]
+        # 1. Topo: Cabeçalho com título e botão de recolher (visível quando expandido)
         self.header_layout = QHBoxLayout()
-        self.header_layout.setContentsMargins(0, 0, 0, 4)
-        self.header_layout.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.header_layout.setContentsMargins(4, 0, 4, 4)
 
-        self.btn_toggle = QPushButton("◨")
+        self.header_title = QLabel("Guias")
+        self.header_title.setStyleSheet("font-size: 12px; font-weight: bold; color: #e2e8f0;")
+        self.header_layout.addWidget(self.header_title)
+        self.header_layout.addStretch()
+
+        self.btn_toggle = QPushButton("«")
         self.btn_toggle.setObjectName("vHeaderToggleBtn")
-        self.btn_toggle.setToolTip("Recolher / Expandir barra lateral")
+        self.btn_toggle.setToolTip("Recolher barra lateral")
         self.btn_toggle.clicked.connect(self.toggle_collapse)
         self.header_layout.addWidget(self.btn_toggle)
 
@@ -423,12 +545,16 @@ class VerticalTabBar(QWidget):
         self._cached_tabs_widget = None
         self.set_collapsed_width(True)
 
-    def set_theme_mode(self, mode: str):
+    def set_theme_mode(self, mode: str, accent_color: str = "#9333ea"):
         self.current_theme = mode
-        if mode == "light":
-            self.setStyleSheet(VERTICAL_TABS_STYLE_LIGHT)
+        self.update_theme_style(accent_color, mode == "light")
+
+    def update_theme_style(self, hex_color: str = "#9333ea", is_light: bool = False):
+        if is_light:
+            base = VERTICAL_TABS_STYLE_LIGHT.replace("#0284c7", hex_color)
         else:
-            self.setStyleSheet(VERTICAL_TABS_STYLE_DARK)
+            base = VERTICAL_TABS_STYLE_DARK.replace("#38bdf8", hex_color)
+        self.setStyleSheet(base)
         self.style().unpolish(self)
         self.style().polish(self)
         if self._cached_tabs_widget:
@@ -438,6 +564,10 @@ class VerticalTabBar(QWidget):
         self.is_collapsed = collapsed
         w = 52 if collapsed else 210
         self.setFixedWidth(w)
+        # Oculta cabeçalho no modo compacto (52px) evitando botões duplicados do Print 01
+        self.btn_toggle.setVisible(not collapsed)
+        if hasattr(self, 'header_title'):
+            self.header_title.setVisible(not collapsed)
         if self._cached_tabs_widget:
             self.sync_with_tabs(self._cached_tabs_widget)
 

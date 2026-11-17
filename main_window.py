@@ -27,286 +27,336 @@ import bookmarks_manager
 
 WM_NCHITTEST = 0x0084
 
-BRAVE_BURGUNDY_THEME = """
-QMainWindow {
-    background-color: #17070c;
+THEME_PALETTES = {
+    "#9333ea": {  # Roxo Escuro
+        "dark": {
+            "window_bg": "#140924",
+            "tabstrip_bg": "#190c2e",
+            "tab_bg": "#22103e",
+            "tab_border": "#371b63",
+            "tab_selected_bg": "#2c154f",
+            "tab_selected_border": "#9333ea",
+            "nav_grad_start": "#2a144b",
+            "nav_grad_end": "#1a0b30",
+            "bookmarks_bg": "#170a2a",
+            "urlbar_bg": "#120722",
+            "urlbar_border": "#3f1b6e",
+            "accent": "#9333ea",
+            "accent_hover": "#a855f7",
+            "accent_alpha": "rgba(147, 51, 234, 0.25)"
+        },
+        "light": {
+            "window_bg": "#fcfaff",
+            "tabstrip_bg": "#f3e8ff",
+            "tab_bg": "#e9d5ff",
+            "tab_border": "#d8b4fe",
+            "tab_selected_bg": "#ffffff",
+            "tab_selected_border": "#9333ea",
+            "nav_grad_start": "#ffffff",
+            "nav_grad_end": "#faf5ff",
+            "bookmarks_bg": "#faf5ff",
+            "urlbar_bg": "#ffffff",
+            "urlbar_border": "#c084fc",
+            "accent": "#9333ea",
+            "accent_hover": "#7e22ce",
+            "accent_alpha": "rgba(147, 51, 234, 0.12)"
+        }
+    },
+    "#831843": {  # Vinho Brave
+        "dark": {
+            "window_bg": "#17070c",
+            "tabstrip_bg": "#1c070f",
+            "tab_bg": "#260a14",
+            "tab_border": "#3d1020",
+            "tab_selected_bg": "#330d1b",
+            "tab_selected_border": "#e11d48",
+            "nav_grad_start": "#331018",
+            "nav_grad_end": "#220810",
+            "bookmarks_bg": "#1b070f",
+            "urlbar_bg": "#120409",
+            "urlbar_border": "#471325",
+            "accent": "#e11d48",
+            "accent_hover": "#f43f5e",
+            "accent_alpha": "rgba(225, 29, 72, 0.25)"
+        },
+        "light": {
+            "window_bg": "#fff1f2",
+            "tabstrip_bg": "#ffe4e6",
+            "tab_bg": "#fecdd3",
+            "tab_border": "#fda4af",
+            "tab_selected_bg": "#ffffff",
+            "tab_selected_border": "#be123c",
+            "nav_grad_start": "#ffffff",
+            "nav_grad_end": "#fff1f2",
+            "bookmarks_bg": "#fff1f2",
+            "urlbar_bg": "#ffffff",
+            "urlbar_border": "#fb7185",
+            "accent": "#be123c",
+            "accent_hover": "#9f1239",
+            "accent_alpha": "rgba(190, 18, 60, 0.12)"
+        }
+    },
+    "#1d4ed8": {  # Azul Noite
+        "dark": {
+            "window_bg": "#090d1f",
+            "tabstrip_bg": "#0d1430",
+            "tab_bg": "#131d42",
+            "tab_border": "#1d2c63",
+            "tab_selected_bg": "#1a285c",
+            "tab_selected_border": "#3b82f6",
+            "nav_grad_start": "#182657",
+            "nav_grad_end": "#0e1633",
+            "bookmarks_bg": "#0c132c",
+            "urlbar_bg": "#070b1a",
+            "urlbar_border": "#213370",
+            "accent": "#3b82f6",
+            "accent_hover": "#60a5fa",
+            "accent_alpha": "rgba(59, 130, 246, 0.25)"
+        },
+        "light": {
+            "window_bg": "#eff6ff",
+            "tabstrip_bg": "#dbeafe",
+            "tab_bg": "#bfdbfe",
+            "tab_border": "#93c5fd",
+            "tab_selected_bg": "#ffffff",
+            "tab_selected_border": "#2563eb",
+            "nav_grad_start": "#ffffff",
+            "nav_grad_end": "#f0f7ff",
+            "bookmarks_bg": "#f0f7ff",
+            "urlbar_bg": "#ffffff",
+            "urlbar_border": "#60a5fa",
+            "accent": "#2563eb",
+            "accent_hover": "#1d4ed8",
+            "accent_alpha": "rgba(37, 99, 235, 0.12)"
+        }
+    },
+    "#059669": {  # Verde Esmeralda
+        "dark": {
+            "window_bg": "#051610",
+            "tabstrip_bg": "#082118",
+            "tab_bg": "#0c2e22",
+            "tab_border": "#124231",
+            "tab_selected_bg": "#113d2d",
+            "tab_selected_border": "#10b981",
+            "nav_grad_start": "#103b2c",
+            "nav_grad_end": "#08231a",
+            "bookmarks_bg": "#071e16",
+            "urlbar_bg": "#04130e",
+            "urlbar_border": "#154f3a",
+            "accent": "#10b981",
+            "accent_hover": "#34d399",
+            "accent_alpha": "rgba(16, 185, 129, 0.25)"
+        },
+        "light": {
+            "window_bg": "#ecfdf5",
+            "tabstrip_bg": "#d1fae5",
+            "tab_bg": "#a7f3d0",
+            "tab_border": "#6ee7b7",
+            "tab_selected_bg": "#ffffff",
+            "tab_selected_border": "#059669",
+            "nav_grad_start": "#ffffff",
+            "nav_grad_end": "#f0fdf4",
+            "bookmarks_bg": "#f0fdf4",
+            "urlbar_bg": "#ffffff",
+            "urlbar_border": "#34d399",
+            "accent": "#059669",
+            "accent_hover": "#047857",
+            "accent_alpha": "rgba(5, 150, 105, 0.12)"
+        }
+    },
+    "#ea580c": {  # Laranja Cyber
+        "dark": {
+            "window_bg": "#1a0b04",
+            "tabstrip_bg": "#231006",
+            "tab_bg": "#2f1609",
+            "tab_border": "#46210e",
+            "tab_selected_bg": "#3e1c0c",
+            "tab_selected_border": "#f97316",
+            "nav_grad_start": "#3e1c0c",
+            "nav_grad_end": "#241006",
+            "bookmarks_bg": "#1f0e06",
+            "urlbar_bg": "#130803",
+            "urlbar_border": "#522610",
+            "accent": "#f97316",
+            "accent_hover": "#fb923c",
+            "accent_alpha": "rgba(249, 115, 22, 0.25)"
+        },
+        "light": {
+            "window_bg": "#fff7ed",
+            "tabstrip_bg": "#ffedd5",
+            "tab_bg": "#fed7aa",
+            "tab_border": "#fdba74",
+            "tab_selected_bg": "#ffffff",
+            "tab_selected_border": "#ea580c",
+            "nav_grad_start": "#ffffff",
+            "nav_grad_end": "#fffaf5",
+            "bookmarks_bg": "#fffaf5",
+            "urlbar_bg": "#ffffff",
+            "urlbar_border": "#fb923c",
+            "accent": "#ea580c",
+            "accent_hover": "#c2410c",
+            "accent_alpha": "rgba(234, 88, 12, 0.12)"
+        }
+    },
+    "#db2777": {  # Rosa Neon
+        "dark": {
+            "window_bg": "#1a0614",
+            "tabstrip_bg": "#23091b",
+            "tab_bg": "#2f0c24",
+            "tab_border": "#451235",
+            "tab_selected_bg": "#3e1030",
+            "tab_selected_border": "#ec4899",
+            "nav_grad_start": "#3d1030",
+            "nav_grad_end": "#23091b",
+            "bookmarks_bg": "#1f0818",
+            "urlbar_bg": "#13040f",
+            "urlbar_border": "#52163f",
+            "accent": "#ec4899",
+            "accent_hover": "#f472b6",
+            "accent_alpha": "rgba(236, 72, 153, 0.25)"
+        },
+        "light": {
+            "window_bg": "#fdf2f8",
+            "tabstrip_bg": "#fce7f3",
+            "tab_bg": "#fbcfe8",
+            "tab_border": "#f9a8d4",
+            "tab_selected_bg": "#ffffff",
+            "tab_selected_border": "#db2777",
+            "nav_grad_start": "#ffffff",
+            "nav_grad_end": "#fdf4f9",
+            "bookmarks_bg": "#fdf4f9",
+            "urlbar_bg": "#ffffff",
+            "urlbar_border": "#f472b6",
+            "accent": "#db2777",
+            "accent_hover": "#be185d",
+            "accent_alpha": "rgba(219, 39, 119, 0.12)"
+        }
+    },
+    "#0f172a": {  # Preto Puro / Obsidian
+        "dark": {
+            "window_bg": "#09090b",
+            "tabstrip_bg": "#121215",
+            "tab_bg": "#18181b",
+            "tab_border": "#27272a",
+            "tab_selected_bg": "#242429",
+            "tab_selected_border": "#38bdf8",
+            "nav_grad_start": "#1e1e23",
+            "nav_grad_end": "#121215",
+            "bookmarks_bg": "#101013",
+            "urlbar_bg": "#09090b",
+            "urlbar_border": "#2e2e34",
+            "accent": "#38bdf8",
+            "accent_hover": "#7dd3fc",
+            "accent_alpha": "rgba(56, 189, 248, 0.25)"
+        },
+        "light": {
+            "window_bg": "#f8fafc",
+            "tabstrip_bg": "#f1f5f9",
+            "tab_bg": "#e2e8f0",
+            "tab_border": "#cbd5e1",
+            "tab_selected_bg": "#ffffff",
+            "tab_selected_border": "#0f172a",
+            "nav_grad_start": "#ffffff",
+            "nav_grad_end": "#f8fafc",
+            "bookmarks_bg": "#f8fafc",
+            "urlbar_bg": "#ffffff",
+            "urlbar_border": "#94a3b8",
+            "accent": "#0f172a",
+            "accent_hover": "#334155",
+            "accent_alpha": "rgba(15, 23, 42, 0.12)"
+        }
+    }
 }
 
-/* Faixa de Abas no Topo (Sem barra cinza do Windows) */
-QWidget#tabStrip {
-    background-color: #1a060c;
-    border-bottom: 1px solid #2d0e17;
-}
-QTabBar {
+def generate_browser_theme(accent_hex: str = "#9333ea", mode: str = "dark") -> str:
+    palette = THEME_PALETTES.get(accent_hex.lower())
+    if not palette:
+        palette = THEME_PALETTES["#9333ea"]
+    p = palette["light"] if mode == "light" else palette["dark"]
+
+    if mode == "light":
+        return f"""
+QMainWindow {{
+    background-color: {p["window_bg"]};
+}}
+QWidget#tabStrip {{
+    background-color: {p["tabstrip_bg"]};
+    border-bottom: 1px solid {p["tab_border"]};
+}}
+QTabBar {{
     background-color: transparent;
     qproperty-drawBase: 0;
-}
-QTabBar::tab {
-    background-color: #200a11;
-    color: #9e8d93;
-    border: 1px solid #2d0e17;
-    border-bottom: none;
-    border-top-left-radius: 8px;
-    border-top-right-radius: 8px;
-    padding: 7px 16px;
-    min-width: 120px;
-    max-width: 210px;
-    margin-right: 3px;
-    font-size: 12px;
-}
-QTabBar::tab:selected {
-    background-color: #2c0e17;
-    color: #ffffff;
-    border-color: #441723;
-    border-bottom: 2px solid #ff5500;
-}
-QTabBar::tab:hover:!selected {
-    background-color: #270c14;
-    color: #e2e8f0;
-}
-QPushButton#newTabBtn {
-    background-color: transparent;
-    color: #cbd5e1;
-    border: none;
-    border-radius: 13px;
-    font-size: 16px;
-    font-weight: bold;
-    padding: 0px;
-}
-QPushButton#newTabBtn:hover {
-    background-color: rgba(255, 255, 255, 0.12);
-    color: #ffffff;
-}
-
-/* Botões de Controle de Janela Integrados na Linha das Abas */
-QPushButton#winBtnMin, QPushButton#winBtnMax {
-    background-color: transparent;
-    color: #cbd5e1;
-    border: none;
-    font-size: 13px;
-    font-weight: bold;
-}
-QPushButton#winBtnMin:hover, QPushButton#winBtnMax:hover {
-    background-color: rgba(255, 255, 255, 0.12);
-    color: #ffffff;
-}
-QPushButton#winBtnClose {
-    background-color: transparent;
-    color: #cbd5e1;
-    border: none;
-    font-size: 13px;
-}
-QPushButton#winBtnClose:hover {
-    background-color: #e81123;
-    color: #ffffff;
-}
-
-/* Barra de Navegação Superior (Header Vinho Escuro do Brave) */
-QToolBar#navBar, QWidget#navBar {
-    background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #331018, stop:1 #240b11);
-    border-bottom: 1px solid #1a050b;
-    padding: 4px 8px;
-    spacing: 6px;
-}
-
-/* Barra de Favoritos */
-QToolBar#bookmarksBar, QWidget#bookmarksBar {
-    background-color: #1f090f;
-    border-bottom: 1px solid #2d0e16;
-    padding: 3px 8px;
-    spacing: 5px;
-}
-QToolBar QPushButton, QToolBar QToolButton {
-    background-color: transparent;
-    color: #e2e8f0;
-    border: none;
-    border-radius: 6px;
-    padding: 5px 8px;
-    font-size: 13px;
-    font-weight: 500;
-}
-QToolBar QPushButton:hover, QToolBar QToolButton:hover {
-    background-color: rgba(255, 255, 255, 0.09);
-    color: #ffffff;
-}
-QToolBar QPushButton:pressed, QToolBar QToolButton:pressed {
-    background-color: rgba(255, 255, 255, 0.16);
-}
-
-/* Barra de Endereços Arredondada (Omnibox do Brave) */
-QLineEdit#urlBar {
-    background-color: #110609;
-    color: #ffffff;
-    border: 1px solid #421622;
-    border-radius: 16px;
-    padding: 6px 14px;
-    font-size: 13px;
-    selection-background-color: #ff5500;
-}
-QLineEdit#urlBar:focus {
-    border: 1.5px solid #ff5500;
-    background-color: #16080d;
-}
-
-/* Linha de Progresso Fina */
-QProgressBar {
-    background-color: transparent;
-    border: none;
-    height: 2px;
-}
-QProgressBar::chunk {
-    background-color: #ff5500;
-}
-
-/* Botão Escudo */
-QPushButton#shieldBtn {
-    background-color: transparent;
-    color: #ff5500;
-    border: 1px solid rgba(255, 85, 0, 0.25);
-    border-radius: 6px;
-    font-weight: bold;
-    padding: 4px 8px;
-    font-size: 13px;
-}
-QPushButton#shieldBtn:hover {
-    background-color: rgba(255, 85, 0, 0.15);
-    border-color: #ff5500;
-}
-
-/* Botão Extensões */
-QPushButton#extensionsBtn {
-    background-color: transparent;
-    color: #e2e8f0;
-    border-radius: 6px;
-    padding: 4px 8px;
-    font-size: 13px;
-}
-QPushButton#extensionsBtn:hover {
-    background-color: rgba(255, 255, 255, 0.09);
-}
-
-/* Botão Favoritar */
-QPushButton#bookmarkBtn {
-    font-size: 14px;
-    padding: 5px 8px;
-    border-radius: 6px;
-}
-
-/* Menus de Contexto Dark Vinho */
-QMenu {
-    background-color: #240b12;
-    color: #f1f5f9;
-    border: 1px solid #3d141e;
-    padding: 4px;
-    border-radius: 6px;
-}
-QMenu::item {
-    padding: 6px 20px;
-    border-radius: 4px;
-    font-size: 12px;
-}
-QMenu::item:selected {
-    background-color: #ff5500;
-    color: #ffffff;
-}
-QMenu::separator {
-    height: 1px;
-    background-color: #38121c;
-    margin: 4px 8px;
-}
-"""
-
-LIGHT_THEME = """
-QMainWindow {
-    background-color: #ffffff;
-}
-
-/* Faixa de Abas no Topo (Modo Claro) */
-QWidget#tabStrip {
-    background-color: #f1f5f9;
-    border-bottom: 1px solid #e2e8f0;
-}
-QTabBar {
-    background-color: transparent;
-    qproperty-drawBase: 0;
-}
-QTabBar::tab {
-    background-color: #e2e8f0;
+}}
+QTabBar::tab {{
+    background-color: {p["tab_bg"]};
     color: #475569;
-    border: 1px solid #cbd5e1;
+    border: 1px solid {p["tab_border"]};
     border-bottom: none;
-    border-top-left-radius: 8px;
-    border-top-right-radius: 8px;
+    border-top-left-radius: 9px;
+    border-top-right-radius: 9px;
     padding: 7px 16px;
     min-width: 120px;
     max-width: 210px;
     margin-right: 3px;
     font-size: 12px;
-}
-QTabBar::tab:selected {
-    background-color: #ffffff;
+}}
+QTabBar::tab:selected {{
+    background-color: {p["tab_selected_bg"]};
     color: #0f172a;
-    border-color: #cbd5e1;
-    border-bottom: 2px solid #0284c7;
+    border-color: {p["tab_border"]};
+    border-bottom: 2.5px solid {p["tab_selected_border"]};
     font-weight: 600;
-}
-QTabBar::tab:hover:!selected {
-    background-color: #f8fafc;
+}}
+QTabBar::tab:hover:!selected {{
+    background-color: #f1f5f9;
     color: #1e293b;
-}
-QPushButton#newTabBtn {
+}}
+QPushButton#newTabBtn {{
     background-color: transparent;
     color: #475569;
     border: none;
     border-radius: 13px;
     font-size: 16px;
     font-weight: bold;
-    padding: 0px;
-}
-QPushButton#newTabBtn:hover {
+}}
+QPushButton#newTabBtn:hover {{
     background-color: rgba(0, 0, 0, 0.08);
     color: #0f172a;
-}
-
-/* Botões de Janela */
-QPushButton#winBtnMin, QPushButton#winBtnMax {
+}}
+QPushButton#winBtnMin, QPushButton#winBtnMax {{
     background-color: transparent;
     color: #475569;
     border: none;
     font-size: 13px;
     font-weight: bold;
-}
-QPushButton#winBtnMin:hover, QPushButton#winBtnMax:hover {
+}}
+QPushButton#winBtnMin:hover, QPushButton#winBtnMax:hover {{
     background-color: rgba(0, 0, 0, 0.08);
     color: #0f172a;
-}
-QPushButton#winBtnClose {
+}}
+QPushButton#winBtnClose {{
     background-color: transparent;
     color: #475569;
     border: none;
     font-size: 13px;
-}
-QPushButton#winBtnClose:hover {
+}}
+QPushButton#winBtnClose:hover {{
     background-color: #e81123;
     color: #ffffff;
-}
-
-/* Barra de Navegação Superior (Modo Claro) */
-QToolBar#navBar, QWidget#navBar {
-    background: #ffffff;
-    border-bottom: 1px solid #e2e8f0;
+}}
+QToolBar#navBar, QWidget#navBar {{
+    background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 {p["nav_grad_start"]}, stop:1 {p["nav_grad_end"]});
+    border-bottom: 1px solid {p["tab_border"]};
     padding: 4px 8px;
     spacing: 6px;
-}
-
-/* Barra de Favoritos */
-QToolBar#bookmarksBar, QWidget#bookmarksBar {
-    background-color: #f8fafc;
-    border-bottom: 1px solid #e2e8f0;
+}}
+QToolBar#bookmarksBar, QWidget#bookmarksBar {{
+    background-color: {p["bookmarks_bg"]};
+    border-bottom: 1px solid {p["tab_border"]};
     padding: 3px 8px;
     spacing: 5px;
-}
-QToolBar QPushButton, QToolBar QToolButton {
+}}
+QToolBar QPushButton, QToolBar QToolButton {{
     background-color: transparent;
     color: #334155;
     border: none;
@@ -314,89 +364,278 @@ QToolBar QPushButton, QToolBar QToolButton {
     padding: 5px 8px;
     font-size: 13px;
     font-weight: 500;
-}
-QToolBar QPushButton:hover, QToolBar QToolButton:hover {
+}}
+QToolBar QPushButton:hover, QToolBar QToolButton:hover {{
     background-color: rgba(0, 0, 0, 0.06);
     color: #0f172a;
-}
-QToolBar QPushButton:pressed, QToolBar QToolButton:pressed {
-    background-color: rgba(0, 0, 0, 0.12);
-}
-
-/* Barra de Endereços Arredondada (Omnibox Claro) */
-QLineEdit#urlBar {
-    background-color: #f8fafc;
+}}
+QLineEdit#urlBar {{
+    background-color: {p["urlbar_bg"]};
     color: #0f172a;
-    border: 1px solid #cbd5e1;
-    border-radius: 16px;
+    border: 1px solid {p["urlbar_border"]};
+    border-radius: 17px;
     padding: 6px 14px;
     font-size: 13px;
-    selection-background-color: #0284c7;
-}
-QLineEdit#urlBar:focus {
-    border: 1.5px solid #0284c7;
+    selection-background-color: {p["accent"]};
+}}
+QLineEdit#urlBar:focus {{
+    border: 1.5px solid {p["accent"]};
     background-color: #ffffff;
-}
-
-QProgressBar {
+}}
+QProgressBar {{
     background-color: transparent;
     border: none;
     height: 2px;
-}
-QProgressBar::chunk {
-    background-color: #0284c7;
-}
-
-QPushButton#shieldBtn {
+}}
+QProgressBar::chunk {{
+    background-color: {p["accent"]};
+}}
+QPushButton#shieldBtn {{
     background-color: transparent;
-    color: #ea580c;
-    border: 1px solid rgba(234, 88, 12, 0.3);
+    color: {p["accent"]};
+    border: 1px solid {p["accent_alpha"]};
     border-radius: 6px;
     font-weight: bold;
     padding: 4px 8px;
     font-size: 13px;
-}
-QPushButton#shieldBtn:hover {
-    background-color: rgba(234, 88, 12, 0.12);
-}
-QPushButton#extensionsBtn {
+}}
+QPushButton#shieldBtn:hover {{
+    background-color: {p["accent_alpha"]};
+    border-color: {p["accent"]};
+}}
+QPushButton#translateBtn {{
+    background-color: transparent;
+    color: {p["accent"]};
+    border: 1px solid {p["accent_alpha"]};
+    border-radius: 6px;
+    padding: 4px 8px;
+    font-size: 13px;
+}}
+QPushButton#translateBtn:hover {{
+    background-color: {p["accent_alpha"]};
+    border-color: {p["accent"]};
+}}
+QPushButton#extensionsBtn {{
     background-color: transparent;
     color: #334155;
     border-radius: 6px;
     padding: 4px 8px;
     font-size: 13px;
-}
-QPushButton#extensionsBtn:hover {
+}}
+QPushButton#extensionsBtn:hover {{
     background-color: rgba(0, 0, 0, 0.06);
-}
-QPushButton#bookmarkBtn {
+}}
+QPushButton#bookmarkBtn {{
     font-size: 14px;
     padding: 5px 8px;
     border-radius: 6px;
-}
-
-QMenu {
+}}
+QMenu {{
     background-color: #ffffff;
     color: #0f172a;
     border: 1px solid #cbd5e1;
     padding: 4px;
     border-radius: 6px;
-}
-QMenu::item {
+}}
+QMenu::item {{
     padding: 6px 20px;
     border-radius: 4px;
     font-size: 12px;
-}
-QMenu::item:selected {
-    background-color: #0284c7;
+}}
+QMenu::item:selected {{
+    background-color: {p["accent"]};
     color: #ffffff;
-}
-QMenu::separator {
+}}
+QMenu::separator {{
     height: 1px;
     background-color: #e2e8f0;
     margin: 4px 8px;
-}
+}}
 """
+    else:
+        return f"""
+QMainWindow {{
+    background-color: {p["window_bg"]};
+}}
+QWidget#tabStrip {{
+    background-color: {p["tabstrip_bg"]};
+    border-bottom: 1px solid {p["tab_border"]};
+}}
+QTabBar {{
+    background-color: transparent;
+    qproperty-drawBase: 0;
+}}
+QTabBar::tab {{
+    background-color: {p["tab_bg"]};
+    color: #94a3b8;
+    border: 1px solid {p["tab_border"]};
+    border-bottom: none;
+    border-top-left-radius: 9px;
+    border-top-right-radius: 9px;
+    padding: 7px 16px;
+    min-width: 120px;
+    max-width: 210px;
+    margin-right: 3px;
+    font-size: 12px;
+}}
+QTabBar::tab:selected {{
+    background-color: {p["tab_selected_bg"]};
+    color: #ffffff;
+    border-color: {p["tab_border"]};
+    border-bottom: 2.5px solid {p["tab_selected_border"]};
+    font-weight: 600;
+}}
+QTabBar::tab:hover:!selected {{
+    background-color: {p["tab_selected_bg"]};
+    color: #e2e8f0;
+}}
+QPushButton#newTabBtn {{
+    background-color: transparent;
+    color: #cbd5e1;
+    border: none;
+    border-radius: 13px;
+    font-size: 16px;
+    font-weight: bold;
+}}
+QPushButton#newTabBtn:hover {{
+    background-color: rgba(255, 255, 255, 0.12);
+    color: #ffffff;
+}}
+QPushButton#winBtnMin, QPushButton#winBtnMax {{
+    background-color: transparent;
+    color: #cbd5e1;
+    border: none;
+    font-size: 13px;
+    font-weight: bold;
+}}
+QPushButton#winBtnMin:hover, QPushButton#winBtnMax:hover {{
+    background-color: rgba(255, 255, 255, 0.12);
+    color: #ffffff;
+}}
+QPushButton#winBtnClose {{
+    background-color: transparent;
+    color: #cbd5e1;
+    border: none;
+    font-size: 13px;
+}}
+QPushButton#winBtnClose:hover {{
+    background-color: #e81123;
+    color: #ffffff;
+}}
+QToolBar#navBar, QWidget#navBar {{
+    background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 {p["nav_grad_start"]}, stop:1 {p["nav_grad_end"]});
+    border-bottom: 1px solid {p["tab_border"]};
+    padding: 4px 8px;
+    spacing: 6px;
+}}
+QToolBar#bookmarksBar, QWidget#bookmarksBar {{
+    background-color: {p["bookmarks_bg"]};
+    border-bottom: 1px solid {p["tab_border"]};
+    padding: 3px 8px;
+    spacing: 5px;
+}}
+QToolBar QPushButton, QToolBar QToolButton {{
+    background-color: transparent;
+    color: #e2e8f0;
+    border: none;
+    border-radius: 6px;
+    padding: 5px 8px;
+    font-size: 13px;
+    font-weight: 500;
+}}
+QToolBar QPushButton:hover, QToolBar QToolButton:hover {{
+    background-color: rgba(255, 255, 255, 0.09);
+    color: #ffffff;
+}}
+QToolBar QPushButton:pressed, QToolBar QToolButton:pressed {{
+    background-color: rgba(255, 255, 255, 0.16);
+}}
+QLineEdit#urlBar {{
+    background-color: {p["urlbar_bg"]};
+    color: #ffffff;
+    border: 1px solid {p["urlbar_border"]};
+    border-radius: 17px;
+    padding: 6px 14px;
+    font-size: 13px;
+    selection-background-color: {p["accent"]};
+}}
+QLineEdit#urlBar:focus {{
+    border: 1.5px solid {p["accent"]};
+    background-color: {p["tab_bg"]};
+}}
+QProgressBar {{
+    background-color: transparent;
+    border: none;
+    height: 2px;
+}}
+QProgressBar::chunk {{
+    background-color: {p["accent"]};
+}}
+QPushButton#shieldBtn {{
+    background-color: transparent;
+    color: {p["accent"]};
+    border: 1px solid {p["accent_alpha"]};
+    border-radius: 6px;
+    font-weight: bold;
+    padding: 4px 8px;
+    font-size: 13px;
+}}
+QPushButton#shieldBtn:hover {{
+    background-color: {p["accent_alpha"]};
+    border-color: {p["accent"]};
+}}
+QPushButton#translateBtn {{
+    background-color: transparent;
+    color: {p["accent"]};
+    border: 1px solid {p["accent_alpha"]};
+    border-radius: 6px;
+    padding: 4px 8px;
+    font-size: 13px;
+}}
+QPushButton#translateBtn:hover {{
+    background-color: {p["accent_alpha"]};
+    border-color: {p["accent"]};
+}}
+QPushButton#extensionsBtn {{
+    background-color: transparent;
+    color: #e2e8f0;
+    border-radius: 6px;
+    padding: 4px 8px;
+    font-size: 13px;
+}}
+QPushButton#extensionsBtn:hover {{
+    background-color: rgba(255, 255, 255, 0.09);
+}}
+QPushButton#bookmarkBtn {{
+    font-size: 14px;
+    padding: 5px 8px;
+    border-radius: 6px;
+}}
+QMenu {{
+    background-color: {p["tabstrip_bg"]};
+    color: #f1f5f9;
+    border: 1px solid {p["tab_border"]};
+    padding: 4px;
+    border-radius: 6px;
+}}
+QMenu::item {{
+    padding: 6px 20px;
+    border-radius: 4px;
+    font-size: 12px;
+}}
+QMenu::item:selected {{
+    background-color: {p["accent"]};
+    color: #ffffff;
+}}
+QMenu::separator {{
+    height: 1px;
+    background-color: {p["tab_border"]};
+    margin: 4px 8px;
+}}
+"""
+
+BRAVE_BURGUNDY_THEME = generate_browser_theme("#831843", "dark")
+LIGHT_THEME = generate_browser_theme("#1d4ed8", "light")
 
 class DraggableTabStrip(QWidget):
     """Faixa de abas que permite arrastar e maximizar a janela sem borda ao clicar no espaço vazio."""
@@ -572,10 +811,11 @@ class MainWindow(QMainWindow):
 
         # Remove a faixa cinza do Windows (Janela Moderna Sem Borda)
         self.setWindowFlags(Qt.WindowType.FramelessWindowHint | Qt.WindowType.Window)
-        self.setStyleSheet(BRAVE_BURGUNDY_THEME)
+        self.current_theme_mode = "dark"
+        self.current_theme_color = "#9333ea"
+        self.setStyleSheet(generate_browser_theme(self.current_theme_color, self.current_theme_mode))
 
         self.current_search_engine = "DuckDuckGo"
-        self.current_theme_mode = "dark"
         self.new_tab_url = QUrl("https://newtab/newtab.html")
         base_dir = os.path.dirname(os.path.abspath(__file__))
 
@@ -597,7 +837,6 @@ class MainWindow(QMainWindow):
         self.favicon_service.favicon_loaded.connect(self.on_favicon_loaded)
 
         self.use_vertical_tabs = True
-        self.current_theme_color = "#ff5500"
         self._was_maximized = False
 
         self.init_ui()
@@ -708,6 +947,13 @@ class MainWindow(QMainWindow):
         self.btn_shield.setToolTip("Escudos Brave NT-Shield")
         self.btn_shield.clicked.connect(self.show_shield_menu)
         self.toolbar.addWidget(self.btn_shield)
+
+        # Botão Traduzir Página (🌐) - Prints 05 e 06
+        self.btn_translate = QPushButton("🌐")
+        self.btn_translate.setObjectName("translateBtn")
+        self.btn_translate.setToolTip("Traduzir esta página para o português")
+        self.btn_translate.clicked.connect(self.translate_current_page)
+        self.toolbar.addWidget(self.btn_translate)
 
         # Botão de Extensões (🧩)
         self.btn_extensions = QPushButton("🧩")
@@ -965,6 +1211,8 @@ class MainWindow(QMainWindow):
             tab = self.tabs.widget(i)
             if tab and domain in tab.url().host().lower():
                 self.tabs.setTabIcon(i, icon)
+                if hasattr(self, 'vertical_tabs'):
+                    self.vertical_tabs.set_tab_icon(i, icon)
 
     def show_all_bookmarks_menu(self):
         menu = QMenu(self)
@@ -1086,12 +1334,24 @@ class MainWindow(QMainWindow):
             self.vertical_tabs.set_current_index(index)
 
     def on_url_changed(self, qurl: QUrl):
-        if self.sender() == self.current_tab():
+        sender = self.sender()
+        if sender == self.current_tab():
             self.update_url_bar(qurl)
             self.update_bookmark_icon_state(qurl.toString())
             url_str = qurl.toString()
             is_store = ("chromewebstore.google.com/detail/" in url_str) or ("microsoftedge.microsoft.com/addons/detail/" in url_str)
             self.action_install_web_ext.setVisible(is_store)
+
+        if sender:
+            url_str = qurl.toString()
+            if not url_str.startswith("file://") and "newtab" not in url_str:
+                icon = self.favicon_service.get_favicon(url_str)
+                if not icon.isNull():
+                    idx = self.tabs.indexOf(sender)
+                    if idx != -1:
+                        self.tabs.setTabIcon(idx, icon)
+                        if hasattr(self, 'vertical_tabs'):
+                            self.vertical_tabs.set_tab_icon(idx, icon)
 
     def update_url_bar(self, qurl: QUrl):
         url_str = qurl.toString()
@@ -1199,21 +1459,19 @@ class MainWindow(QMainWindow):
         dialog.clear_ram_requested.connect(self.purge_ram)
         dialog.theme_changed.connect(self.apply_theme_color)
         dialog.theme_mode_changed.connect(self.set_theme_mode)
+        dialog.translate_toggled.connect(lambda enabled: self.statusBar().showMessage(f"Tradução de páginas: {'Ativada' if enabled else 'Desativada'}", 3000))
         dialog.open_url_requested.connect(lambda url: self.add_new_tab(QUrl(url)))
         dialog.bookmarks_visibility_changed.connect(self.set_bookmarks_bar_visible)
         dialog.vertical_tabs_changed.connect(self.set_vertical_tabs_enabled)
         if tab == "extensions":
-            dialog.sidebar.setCurrentRow(12)
+            dialog.sidebar.setCurrentRow(13)
         dialog.exec()
 
     def set_theme_mode(self, mode: str):
         self.current_theme_mode = mode
-        if mode == "light":
-            self.setStyleSheet(LIGHT_THEME)
-        else:
-            self.setStyleSheet(BRAVE_BURGUNDY_THEME)
+        self.setStyleSheet(generate_browser_theme(self.current_theme_color, mode))
         if hasattr(self, 'vertical_tabs'):
-            self.vertical_tabs.set_theme_mode(mode)
+            self.vertical_tabs.set_theme_mode(mode, self.current_theme_color)
         self.style().unpolish(self)
         self.style().polish(self)
         self.statusBar().showMessage(f"Modo {'Claro (Branco)' if mode == 'light' else 'Escuro (Dark)'} ativado!", 3000)
@@ -1224,13 +1482,12 @@ class MainWindow(QMainWindow):
 
     def apply_theme_color(self, hex_color: str):
         self.current_theme_color = hex_color
-        updated_theme = BRAVE_BURGUNDY_THEME.replace("#ff5500", hex_color)
-        self.setStyleSheet(updated_theme)
+        self.setStyleSheet(generate_browser_theme(hex_color, self.current_theme_mode))
         if hasattr(self, 'vertical_tabs'):
-            self.vertical_tabs.setStyleSheet(
-                VERTICAL_TABS_STYLE.replace("#7e22ce", hex_color)
-            )
-        self.statusBar().showMessage(f"Tema alterado com sucesso ({hex_color})!", 3000)
+            self.vertical_tabs.update_theme_style(hex_color, self.current_theme_mode == "light")
+        self.style().unpolish(self)
+        self.style().polish(self)
+        self.statusBar().showMessage(f"Cor do navegador alterada para {hex_color}!", 3000)
 
     def toggle_vertical_tabs(self):
         self.set_vertical_tabs_enabled(not self.use_vertical_tabs)
@@ -1405,9 +1662,10 @@ class MainWindow(QMainWindow):
             self.statusBar().showMessage("Falha ao baixar extensão.", 4000)
 
     def clear_browsing_data(self):
-        get_history_manager().clear_all()
-        self.statusBar().showMessage("Histórico e dados de navegação limpos com sucesso!", 3000)
-        QMessageBox.information(self, "Limpeza Concluída", "Histórico de navegação e abas recentes foram limpos com sucesso.")
+        from history_dialog import ClearBrowsingDataDialog
+        d = ClearBrowsingDataDialog(self)
+        d.data_cleared.connect(lambda: self.statusBar().showMessage("Dados de navegação excluídos com sucesso!", 3000))
+        d.exec()
 
     def print_current_page(self):
         tab = self.current_tab()
@@ -1417,10 +1675,8 @@ class MainWindow(QMainWindow):
     def translate_current_page(self):
         tab = self.current_tab()
         if tab:
-            curr = tab.url().toString()
-            if curr and not curr.startswith("file://"):
-                trans_url = f"https://translate.google.com/translate?sl=auto&tl=pt&u={curr}"
-                self.add_new_tab(QUrl(trans_url), "Tradutor")
+            tab.translate_page("pt")
+            self.statusBar().showMessage("🌐 Traduzindo a página para o português...", 3500)
 
     def capture_screenshot(self):
         pix = self.grab()

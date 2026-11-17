@@ -111,6 +111,15 @@ class HistoryManager:
         self.recently_closed.clear()
         self._save()
 
+    def clear_time_range(self, seconds: float = 0):
+        if seconds <= 0:
+            self.clear_all()
+            return
+        cutoff = time.time() - seconds
+        self.history = [h for h in self.history if h.get("timestamp", 0) < cutoff]
+        self.recently_closed = [h for h in self.recently_closed if h.get("timestamp", 0) < cutoff]
+        self._save()
+
 _history_instance = None
 
 def get_history_manager() -> HistoryManager:

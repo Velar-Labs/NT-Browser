@@ -193,6 +193,12 @@ class SingleWebView(QWidget):
         except Exception:
             pass
 
+        # Menu de Contexto nativo com opção de traduzir (Print 05)
+        try:
+            core.ContextMenuRequested += self._on_context_menu_requested
+        except Exception as e:
+            print(f"[WV2] Erro ao registrar menu de contexto: {e}")
+
         try:
             from extension_manager import get_extension_manager
             get_extension_manager().register_profile(core.Profile)
@@ -412,6 +418,85 @@ class SingleWebView(QWidget):
             self.runJavaScript("window.print();")
         except Exception:
             pass
+
+    def _on_context_menu_requested(self, sender, args):
+        try:
+            import Microsoft.Web.WebView2.Core as Core
+            core = self.wv.CoreWebView2
+            item = core.Environment.CreateContextMenuItem(
+                "🌐 Traduzir para o português",
+                None,
+                Core.CoreWebView2ContextMenuItemKind.Command
+            )
+            def on_translate_clicked(s, e):
+                self.translate_page("pt")
+            item.CustomItemSelected += on_translate_clicked
+            args.MenuItems.Insert(0, item)
+        except Exception as e:
+            print(f"[WV2] Erro menu de contexto de tradução: {e}")
+
+    def translate_page(self, to_lang: str = "pt"):
+        """Traduz a página aberta no navegador para o idioma indicado (padrão: português)."""
+        try:
+            if not self._init_done or not self.wv.CoreWebView2:
+                return
+            cur = str(self.wv.Source or "")
+            if not cur or cur.startswith("file://") or "newtab" in cur:
+                return
+
+            js = f"""
+            (function() {{
+                var combo = document.querySelector('.goog-te-combo');
+                if (combo) {{
+                    combo.value = '{to_lang}';
+                    combo.dispatchEvent(new Event('change'));
+                    return;
+                }}
+
+                if (window.__nt_translating_active) return;
+                window.__nt_translating_active = true;
+
+                var s = document.createElement('script');
+                s.src = 'https://translate.google.com/translate_a/element.js?cb=__ntTranslateInit';
+                document.head.appendChild(s);
+
+                window.__ntTranslateInit = function() {{
+                    try {{
+                        new google.translate.TranslateElement({{
+                            pageLanguage: 'auto',
+                            includedLanguages: 'pt,en,es,fr,de,it,zh-CN,ja',
+                            autoDisplay: true
+                        }}, '__nt_trans_container');
+
+                        var tries = 0;
+                        var timer = setInterval(function() {{
+                            tries++;
+                            var el = document.querySelector('.goog-te-combo');
+                            if (el) {{
+                                clearInterval(timer);
+                                el.value = '{to_lang}';
+                                el.dispatchEvent(new Event('change'));
+                            }}
+                            if (tries > 25) clearInterval(timer);
+                        }}, 200);
+                    }} catch(e) {{
+                        console.error("Erro tradutor init:", e);
+                    }}
+                }};
+
+                var banner = document.getElementById('__nt_trans_container');
+                if (!banner) {{
+                    banner = document.createElement('div');
+                    banner.id = '__nt_trans_container';
+                    banner.style.cssText = 'position:fixed;top:14px;right:16px;z-index:2147483647;background:#ffffff;color:#0f172a;padding:8px 14px;border-radius:10px;box-shadow:0 10px 25px rgba(0,0,0,0.35);font-family:Segoe UI,sans-serif;font-size:12px;display:flex;align-items:center;gap:8px;border:1px solid #cbd5e1;';
+                    banner.innerHTML = '<span style="font-weight:bold;color:#2563eb;">🌐 NT-Tradutor:</span> ';
+                    document.body.appendChild(banner);
+                }}
+            }})();
+            """
+            self.wv.CoreWebView2.ExecuteScriptAsync(js)
+        except Exception as e:
+            print(f"[Translate] Erro: {e}")
 
     def runJavaScript(self, script: str):
         try:
@@ -636,6 +721,11 @@ class BrowserTab(QWidget):
     def print_page(self):
         if self.active_view:
             self.active_view.print_page()
+
+    def translate_page(self, to_lang: str = "pt"):
+        """Traduz a visualização ativa para o idioma selecionado."""
+        if self.active_view:
+            self.active_view.translate_page(to_lang)
 
     def freeze_inactive(self):
         """Pausa vídeos em segundo plano e reduz prioridade de memória para liberar RAM."""

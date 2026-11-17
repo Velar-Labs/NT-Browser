@@ -1,6 +1,8 @@
 import os
 import json
 import subprocess
+import ctypes
+from ctypes import wintypes
 from PyQt6.QtCore import Qt, pyqtSignal, QUrl
 from PyQt6.QtGui import QIcon
 from PyQt6.QtWidgets import (
@@ -9,6 +11,55 @@ from PyQt6.QtWidgets import (
     QMessageBox, QFrame, QFileDialog, QWidget
 )
 import bookmarks_manager
+
+class CREDUI_INFOW(ctypes.Structure):
+    _fields_ = [
+        ("cbSize", wintypes.DWORD),
+        ("hwndParent", wintypes.HWND),
+        ("pszMessageText", wintypes.LPCWSTR),
+        ("pszCaptionText", wintypes.LPCWSTR),
+        ("hbmBanner", wintypes.HBITMAP),
+    ]
+
+def authenticate_with_windows(parent_hwnd=None) -> bool:
+    """Solicita autenticação nativa do Windows (PIN / Senha / Windows Hello) conforme Print 04."""
+    try:
+        credui = ctypes.windll.credui
+        info = CREDUI_INFOW()
+        info.cbSize = ctypes.sizeof(CREDUI_INFOW)
+        info.hwndParent = int(parent_hwnd) if parent_hwnd else 0
+        info.pszCaptionText = "Segurança do Windows"
+        info.pszMessageText = "Verifique suas credenciais para exibir as senhas armazenadas"
+        info.hbmBanner = None
+
+        auth_pkg = wintypes.ULONG(0)
+        out_cred_buffer = ctypes.c_void_p()
+        out_cred_size = wintypes.ULONG(0)
+        save = wintypes.BOOL(False)
+
+        # CREDUIWIN_GENERIC = 1
+        flags = 0x00000001
+        res = credui.CredUIPromptForWindowsCredentialsW(
+            ctypes.byref(info),
+            0,
+            ctypes.byref(auth_pkg),
+            None,
+            0,
+            ctypes.byref(out_cred_buffer),
+            ctypes.byref(out_cred_size),
+            ctypes.byref(save),
+            flags
+        )
+        if res == 0:  # Sucesso / Autenticado com PIN ou Senha
+            if out_cred_buffer.value:
+                kernel32 = ctypes.windll.kernel32
+                kernel32.RtlSecureZeroMemory(out_cred_buffer, out_cred_size)
+                kernel32.LocalFree(out_cred_buffer)
+            return True
+        return False
+    except Exception as e:
+        print(f"[Auth] Erro ao autenticar com Windows: {e}")
+        return False
 
 USER_DATA_DIR = os.path.join(
     os.environ.get("LOCALAPPDATA", os.path.dirname(os.path.abspath(__file__))),
@@ -21,7 +72,7 @@ ADDRESSES_FILE = os.path.join(USER_DATA_DIR, "addresses.json")
 DIALOG_STYLE = """
 QDialog {
     background-color: #1a102b;
-    color: #f1f5f9;
+    color: #ffffff;
     border: 1px solid #3d275e;
     border-radius: 10px;
 }
@@ -43,7 +94,7 @@ QLineEdit:focus {
 }
 QTableWidget {
     background-color: #201336;
-    color: #e2e8f0;
+    color: #ffffff;
     border: 1px solid #3d275e;
     border-radius: 8px;
     gridline-color: #2f1d4a;
@@ -51,7 +102,7 @@ QTableWidget {
 }
 QHeaderView::section {
     background-color: #291845;
-    color: #cbd5e1;
+    color: #ffffff;
     font-weight: bold;
     border: none;
     border-bottom: 1px solid #4a2e75;
@@ -59,7 +110,7 @@ QHeaderView::section {
 }
 QPushButton {
     background-color: #2f1d4a;
-    color: #e2e8f0;
+    color: #ffffff;
     border: 1px solid #4a2e75;
     border-radius: 6px;
     padding: 6px 14px;
@@ -88,6 +139,31 @@ QPushButton#dangerBtn {
 QPushButton#dangerBtn:hover {
     background-color: #ef4444;
     color: #ffffff;
+}
+/* Estilo Claro e Visível para Caixas de Mensagem (Print 02) */
+QMessageBox {
+    background-color: #1a102b;
+    color: #ffffff;
+    border: 1px solid #4a2e75;
+    border-radius: 8px;
+}
+QMessageBox QLabel {
+    color: #ffffff !important;
+    font-size: 13px;
+    font-weight: 500;
+}
+QMessageBox QPushButton {
+    background-color: #7e22ce;
+    color: #ffffff !important;
+    border: 1px solid #9333ea;
+    border-radius: 6px;
+    padding: 6px 18px;
+    font-size: 12px;
+    font-weight: bold;
+    min-width: 60px;
+}
+QMessageBox QPushButton:hover {
+    background-color: #9333ea;
 }
 """
 
@@ -210,11 +286,19 @@ class PasswordManagerDialog(QDialog):
         item = self.table.item(row, 2)
         if item:
             if item.text() == "••••••••":
+                # Solicita autenticação de Segurança do Windows (Print 04)
+                if not authenticate_with_windows(int(self.winId())):
+                    QMessageBox.warning(self, "Acesso Negado", "Autenticação do Windows necessária para exibir a senha armazenada.")
+                    return
                 item.setText(raw_pwd)
             else:
                 item.setText("••••••••")
 
     def copy_pwd(self, pwd):
+        # Solicita autenticação de Segurança do Windows (Print 04)
+        if not authenticate_with_windows(int(self.winId())):
+            QMessageBox.warning(self, "Acesso Negado", "Autenticação do Windows necessária para copiar a senha.")
+            return
         from PyQt6.QtWidgets import QApplication
         QApplication.clipboard().setText(pwd)
         QMessageBox.information(self, "Copiado", "Senha copiada para a área de transferência!")
