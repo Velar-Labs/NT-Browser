@@ -8,7 +8,7 @@ from PyQt6.QtWidgets import (
     QMainWindow, QTabWidget, QToolBar, QLineEdit, QProgressBar,
     QWidget, QHBoxLayout, QVBoxLayout, QPushButton, QLabel,
     QMessageBox, QDialog, QMenu, QToolButton, QScrollArea, QFileDialog,
-    QTabBar, QStackedWidget
+    QTabBar, QStackedWidget, QInputDialog
 )
 from browser_tab import BrowserTab
 from adblocker import get_nt_shield
@@ -16,8 +16,13 @@ from settings_dialog import SettingsDialog
 from favicon_service import get_favicon_service
 from extension_manager import (
     ExtensionManager, load_extensions_config, toggle_extension,
-    add_unpacked_extension, install_extension_from_file
+    install_extension_from_archive, install_extension_from_folder,
+    download_and_install_crx, get_extension_manager
 )
+from app_menu import build_app_menu
+from history_dialog import HistoryDialog
+from history_manager import get_history_manager
+from sidebar_widget import NavigationSidebar
 import bookmarks_manager
 
 WM_NCHITTEST = 0x0084
@@ -438,10 +443,10 @@ class MainWindow(QMainWindow):
         self.toolbar.setObjectName("navBar")
         self.toolbar.setMovable(False)
 
-        # Painel Lateral / Split View (◨)
+        # Painel Lateral (Print 08)
         self.btn_side_panel = QPushButton("◨")
-        self.btn_side_panel.setToolTip("Alternar Painel Lateral / Divisão de Tela")
-        self.btn_side_panel.clicked.connect(self.toggle_split_view)
+        self.btn_side_panel.setToolTip("Alternar Barra Lateral de Atalhos")
+        self.btn_side_panel.clicked.connect(self.toggle_sidebar)
         self.toolbar.addWidget(self.btn_side_panel)
 
         # Voltar (‹)
@@ -481,6 +486,16 @@ class MainWindow(QMainWindow):
         self.action_site_security.setText("🔒")
         self.action_site_security.setToolTip("Informações de segurança do site e NT-Shield")
         self.action_site_security.triggered.connect(self.show_site_security_info)
+
+        # Botão Inteligente para Instalar Extensão com 1 Clique (Chrome Web Store / Edge Store)
+        self.action_install_web_ext = self.url_bar.addAction(
+            QIcon(), QLineEdit.ActionPosition.TrailingPosition
+        )
+        self.action_install_web_ext.setText("📥 Instalar no NT-Browser")
+        self.action_install_web_ext.setToolTip("Clique para baixar e ativar esta extensão automaticamente!")
+        self.action_install_web_ext.triggered.connect(self.install_extension_from_current_page)
+        self.action_install_web_ext.setVisible(False)
+
         self.toolbar.addWidget(self.url_bar)
 
         # Botão Escudo Brave (🦁)
@@ -509,10 +524,10 @@ class MainWindow(QMainWindow):
         self.btn_split.clicked.connect(self.toggle_split_view)
         self.toolbar.addWidget(self.btn_split)
 
-        # Menu Hambúrguer (≡)
+        # Menu Principal (≡) - Estilo Idêntico ao Print 01
         self.btn_menu = QPushButton("≡")
         self.btn_menu.setToolTip("Personalizar e controlar o NT-Browser")
-        self.btn_menu.clicked.connect(self.show_hamburger_menu)
+        self.btn_menu.clicked.connect(self.show_app_menu)
         self.toolbar.addWidget(self.btn_menu)
 
         # 4. Barra de Favoritos (Abaixo da navegação)
@@ -520,8 +535,15 @@ class MainWindow(QMainWindow):
         self.bookmarks_toolbar.setObjectName("bookmarksBar")
         self.bookmarks_toolbar.setMovable(False)
 
+        # 5. Barra Lateral de Navegação (Print 08: WhatsApp, YouTube, SZ.chat, Configurações)
+        self.sidebar = NavigationSidebar(self)
+        self.sidebar.open_url_requested.connect(lambda qurl, title: self.add_new_tab(qurl, title))
+        self.sidebar.settings_requested.connect(self.open_settings)
+        self.sidebar.back_requested.connect(self.navigate_back)
+        self.sidebar.reload_requested.connect(self.navigate_reload)
+
         # Layout Central:
-        # Topo: Faixa de Abas com controles de janela -> Navegação -> Progresso -> Favoritos -> Conteúdo Web
+        # Topo: Faixa de Abas -> Navegação -> Progresso -> Favoritos -> [Barra Lateral + Abas Web]
         central_widget = QWidget()
         layout = QVBoxLayout(central_widget)
         layout.setContentsMargins(0, 0, 0, 0)
@@ -531,7 +553,16 @@ class MainWindow(QMainWindow):
         layout.addWidget(self.toolbar)
         layout.addWidget(self.progress_bar)
         layout.addWidget(self.bookmarks_toolbar)
-        layout.addWidget(self.tabs.stack, 1)
+
+        # Área Principal com Barra Lateral (Print 08) + Conteúdo das Abas
+        content_container = QWidget()
+        content_layout = QHBoxLayout(content_container)
+        content_layout.setContentsMargins(0, 0, 0, 0)
+        content_layout.setSpacing(0)
+        content_layout.addWidget(self.sidebar)
+        content_layout.addWidget(self.tabs.stack, 1)
+
+        layout.addWidget(content_container, 1)
 
         self.setCentralWidget(central_widget)
         self.statusBar().setSizeGripEnabled(False)
@@ -588,6 +619,51 @@ class MainWindow(QMainWindow):
         a_settings.setShortcut(QKeySequence("Ctrl+,"))
         a_settings.triggered.connect(self.open_settings)
         self.addAction(a_settings)
+
+        # Ctrl + H (Histórico - Print 02)
+        a_history = QAction(self)
+        a_history.setShortcut(QKeySequence("Ctrl+H"))
+        a_history.triggered.connect(self.open_history)
+        self.addAction(a_history)
+
+        # Ctrl + J (Downloads)
+        a_downloads = QAction(self)
+        a_downloads.setShortcut(QKeySequence("Ctrl+J"))
+        a_downloads.triggered.connect(self.show_downloads_menu)
+        self.addAction(a_downloads)
+
+        # Zoom e Tela Inteira
+        a_zoom_in = QAction(self)
+        a_zoom_in.setShortcut(QKeySequence("Ctrl++"))
+        a_zoom_in.triggered.connect(self.zoom_in)
+        self.addAction(a_zoom_in)
+
+        a_zoom_out = QAction(self)
+        a_zoom_out.setShortcut(QKeySequence("Ctrl+-"))
+        a_zoom_out.triggered.connect(self.zoom_out)
+        self.addAction(a_zoom_out)
+
+        a_zoom_reset = QAction(self)
+        a_zoom_reset.setShortcut(QKeySequence("Ctrl+0"))
+        a_zoom_reset.triggered.connect(self.reset_zoom)
+        self.addAction(a_zoom_reset)
+
+        a_fs = QAction(self)
+        a_fs.setShortcut(QKeySequence("F11"))
+        a_fs.triggered.connect(self.toggle_fullscreen)
+        self.addAction(a_fs)
+
+        # F12 (DevTools)
+        a_devtools = QAction(self)
+        a_devtools.setShortcut(QKeySequence("F12"))
+        a_devtools.triggered.connect(self.open_devtools)
+        self.addAction(a_devtools)
+
+        # Ctrl + P (Imprimir)
+        a_print = QAction(self)
+        a_print.setShortcut(QKeySequence("Ctrl+P"))
+        a_print.triggered.connect(self.print_current_page)
+        self.addAction(a_print)
 
     def load_bookmarks_bar(self):
         self.bookmarks_toolbar.clear()
@@ -702,9 +778,11 @@ class MainWindow(QMainWindow):
         if tab:
             tab.toggle_split()
 
-    def add_new_tab(self, qurl: QUrl = None, label: str = "Nova Guia"):
+    def add_new_tab(self, qurl=None, label: str = "Nova Guia"):
         if qurl is None:
             qurl = self.new_tab_url
+        elif isinstance(qurl, str):
+            qurl = QUrl(qurl)
 
         tab = BrowserTab(self.new_tab_url, self)
         index = self.tabs.addTab(tab, label)
@@ -720,8 +798,14 @@ class MainWindow(QMainWindow):
         return tab
 
     def close_tab(self, index: int):
+        tab = self.tabs.widget(index)
+        if tab:
+            url_str = tab.url().toString()
+            title_str = tab.title() or url_str
+            if url_str and not url_str.startswith("file://"):
+                get_history_manager().add_recently_closed(url_str, title_str)
+
         if self.tabs.count() > 1:
-            tab = self.tabs.widget(index)
             self.tabs.removeTab(index)
             if tab:
                 tab.deleteLater()
@@ -751,6 +835,9 @@ class MainWindow(QMainWindow):
         if self.sender() == self.current_tab():
             self.update_url_bar(qurl)
             self.update_bookmark_icon_state(qurl.toString())
+            url_str = qurl.toString()
+            is_store = ("chromewebstore.google.com/detail/" in url_str) or ("microsoftedge.microsoft.com/addons/detail/" in url_str)
+            self.action_install_web_ext.setVisible(is_store)
 
     def update_url_bar(self, qurl: QUrl):
         if qurl == self.new_tab_url or qurl.toString().startswith("file://"):
@@ -889,36 +976,129 @@ class MainWindow(QMainWindow):
         action_folder.triggered.connect(lambda: os.startfile(downloads_dir) if os.path.exists(downloads_dir) else None)
         menu.exec(self.btn_downloads.mapToGlobal(self.btn_downloads.rect().bottomRight()))
 
-    def show_hamburger_menu(self):
-        menu = QMenu(self)
-        action_new_tab = menu.addAction("➕ Nova Guia (Ctrl+T)")
-        action_new_tab.triggered.connect(lambda: self.add_new_tab())
+    def toggle_sidebar(self):
+        """Alterna a exibição da barra lateral do Print 08."""
+        self.sidebar.setVisible(not self.sidebar.isVisible())
 
-        action_split = menu.addAction("◫ Dividir Aba Atual (Ctrl+Shift+D)")
-        action_split.triggered.connect(self.toggle_split_view)
-
-        menu.addSeparator()
-
-        action_bookmarks = menu.addAction("⭐ Barra de Favoritos (Ctrl+Shift+B)")
-        action_bookmarks.triggered.connect(self.toggle_bookmarks_bar)
-
-        action_extensions = menu.addAction("🧩 Extensões...")
-        action_extensions.triggered.connect(self.show_extensions_menu)
-
-        menu.addSeparator()
-
-        action_clear_ram = menu.addAction("🧹 Liberar Memória RAM Agora")
-        action_clear_ram.triggered.connect(self.purge_ram)
-
-        action_settings = menu.addAction("⚙️ Configurações (Ctrl+,)")
-        action_settings.triggered.connect(self.open_settings)
-
-        menu.addSeparator()
-
-        action_about = menu.addAction("ℹ️ Sobre o NT-Browser")
-        action_about.triggered.connect(self.show_about)
-
+    def show_app_menu(self):
+        """Abre o menu superior no visual exato do Print 01."""
+        menu = build_app_menu(self)
         menu.exec(self.btn_menu.mapToGlobal(self.btn_menu.rect().bottomRight()))
+
+    def open_history(self):
+        """Abre o painel de histórico no estilo exato do Print 02."""
+        dlg = HistoryDialog(self)
+        dlg.open_url_requested.connect(lambda qurl: self.add_new_tab(qurl))
+        p = self.btn_menu.mapToGlobal(self.btn_menu.rect().bottomRight())
+        dlg.move(max(10, p.x() - dlg.width()), p.y() + 6)
+        dlg.exec()
+
+    def zoom_in(self):
+        tab = self.current_tab()
+        if tab:
+            tab.zoom_in()
+
+    def zoom_out(self):
+        tab = self.current_tab()
+        if tab:
+            tab.zoom_out()
+
+    def reset_zoom(self):
+        tab = self.current_tab()
+        if tab:
+            tab.reset_zoom()
+
+    def toggle_fullscreen(self):
+        if self.isFullScreen():
+            self.showNormal()
+        else:
+            self.showFullScreen()
+
+    def open_new_window(self):
+        self._another_win = MainWindow()
+        self._another_win.show()
+
+    def open_inprivate_window(self):
+        self._inprivate_win = MainWindow()
+        self._inprivate_win.setWindowTitle("NT-Browser (InPrivate)")
+        self._inprivate_win.show()
+
+    def open_downloads_menu(self):
+        self.show_downloads_menu()
+
+    def install_extension_dialog(self):
+        file_path, _ = QFileDialog.getOpenFileName(
+            self,
+            "Selecionar Extensão (.crx, .zip)",
+            "",
+            "Extensões do Navegador (*.crx *.zip)"
+        )
+        if file_path:
+            tab = self.current_tab()
+            profile = tab.active_view.wv.CoreWebView2.Profile if (tab and tab.active_view and tab.active_view._init_done) else None
+            success, msg, info = install_extension_from_archive(file_path, profile)
+            if success:
+                QMessageBox.information(self, "Extensões", msg)
+                self.extension_mgr.reload_extensions_in_profile()
+            else:
+                QMessageBox.warning(self, "Falha na Instalação", msg)
+
+    def install_extension_from_current_page(self):
+        tab = self.current_tab()
+        if not tab:
+            return
+        url_str = tab.url().toString()
+        self.statusBar().showMessage("Baixando e instalando extensão da loja...", 5000)
+        profile = tab.active_view.wv.CoreWebView2.Profile if (tab and tab.active_view and tab.active_view._init_done) else None
+        success, msg, info = download_and_install_crx(url_str, profile)
+        if success:
+            QMessageBox.information(self, "Extensão Instalada", f"{msg}\nA extensão está ativa e funcionando no NT-Browser!")
+            self.statusBar().showMessage(msg, 4000)
+            self.extension_mgr.reload_extensions_in_profile()
+        else:
+            QMessageBox.warning(self, "Falha na Extensão", msg)
+            self.statusBar().showMessage("Falha ao baixar extensão.", 4000)
+
+    def clear_browsing_data(self):
+        get_history_manager().clear_all()
+        self.statusBar().showMessage("Histórico e dados de navegação limpos com sucesso!", 3000)
+        QMessageBox.information(self, "Limpeza Concluída", "Histórico de navegação e abas recentes foram limpos com sucesso.")
+
+    def print_current_page(self):
+        tab = self.current_tab()
+        if tab:
+            tab.print_page()
+
+    def translate_current_page(self):
+        tab = self.current_tab()
+        if tab:
+            curr = tab.url().toString()
+            if curr and not curr.startswith("file://"):
+                trans_url = f"https://translate.google.com/translate?sl=auto&tl=pt&u={curr}"
+                self.add_new_tab(QUrl(trans_url), "Tradutor")
+
+    def capture_screenshot(self):
+        pix = self.grab()
+        pic_dir = os.path.join(os.path.expanduser("~"), "Pictures")
+        os.makedirs(pic_dir, exist_ok=True)
+        save_path = os.path.join(pic_dir, "NT-Browser-Screenshot.png")
+        pix.save(save_path, "PNG")
+        QMessageBox.information(self, "Captura de Tela", f"Captura salva em:\n{save_path}")
+
+    def find_in_page(self):
+        text, ok = QInputDialog.getText(self, "Localizar na página", "Digite o texto para pesquisar:")
+        if ok and text.strip():
+            tab = self.current_tab()
+            if tab:
+                tab.primary_view.runJavaScript(f"window.find('{text.strip()}')")
+
+    def open_devtools(self):
+        tab = self.current_tab()
+        if tab:
+            tab.open_devtools()
+
+    def show_about_dialog(self):
+        self.show_about()
 
     def show_about(self):
         QMessageBox.about(

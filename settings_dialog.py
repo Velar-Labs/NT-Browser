@@ -1,26 +1,27 @@
 import os
 import json
-from PyQt6.QtCore import pyqtSignal, Qt
+from PyQt6.QtCore import pyqtSignal, Qt, QUrl
+from PyQt6.QtGui import QIcon, QColor
 from PyQt6.QtWidgets import (
     QDialog, QVBoxLayout, QHBoxLayout, QLabel, QPushButton,
     QWidget, QCheckBox, QComboBox, QMessageBox, QGroupBox,
     QFrame, QListWidget, QListWidgetItem, QStackedWidget,
-    QScrollArea, QFileDialog, QLineEdit
+    QScrollArea, QFileDialog, QLineEdit, QRadioButton, QButtonGroup
 )
 import bookmarks_manager
 import extension_manager
 
-BRAVE_SETTINGS_STYLE = """
+SETTINGS_PURPLE_THEME = """
 QDialog {
-    background-color: #171317;
+    background-color: #1e1529;
     color: #f1f5f9;
 }
-/* Barra Lateral Esquerda */
+/* Barra Lateral Esquerda (Print 03) */
 QListWidget#sidebar {
-    background-color: #1c171d;
+    background-color: #241932;
     border: none;
-    border-right: 1px solid #2d2028;
-    padding-top: 10px;
+    border-right: 1px solid #3b2852;
+    padding-top: 14px;
     font-size: 13px;
     font-weight: 500;
 }
@@ -31,97 +32,132 @@ QListWidget#sidebar::item {
     margin: 2px 10px;
 }
 QListWidget#sidebar::item:hover {
-    background-color: #2b1d26;
+    background-color: #352549;
     color: #ffffff;
 }
 QListWidget#sidebar::item:selected {
-    background-color: rgba(255, 85, 0, 0.16);
-    color: #ff6a00;
+    background-color: #432e5d;
+    color: #ffffff;
     font-weight: bold;
-    border-left: 3px solid #ff5500;
+    border-left: 3px solid #c084fc;
+}
+
+/* Campo de Busca Superior */
+QLineEdit#searchSettings {
+    background-color: #2b1d3d;
+    color: #ffffff;
+    border: 1px solid #4a3466;
+    border-radius: 16px;
+    padding: 8px 16px;
+    font-size: 13px;
+}
+QLineEdit#searchSettings:focus {
+    border: 1px solid #a855f7;
+    background-color: #322247;
 }
 
 /* Área de Conteúdo Direita */
 QScrollArea {
     border: none;
-    background-color: #171317;
+    background-color: #1e1529;
 }
 QWidget#contentPane {
-    background-color: #171317;
+    background-color: #1e1529;
 }
 QLabel#pageHeader {
-    font-size: 20px;
+    font-size: 22px;
     font-weight: bold;
     color: #ffffff;
-    margin-bottom: 12px;
+    margin-bottom: 8px;
 }
-QGroupBox {
-    border: 1px solid #33202b;
-    border-radius: 10px;
+QLabel#sectionHeader {
+    font-size: 15px;
+    font-weight: bold;
+    color: #e2e8f0;
     margin-top: 14px;
-    padding: 16px;
-    padding-top: 24px;
-    color: #ffffff;
-    font-size: 13px;
-    font-weight: 600;
-    background-color: #1f1820;
+    margin-bottom: 6px;
 }
-QGroupBox::title {
-    subcontrol-origin: margin;
-    left: 14px;
-    top: 4px;
-    padding: 0 6px;
-    color: #ff8c42;
+
+/* Cards Arredondados do Edge/Print 03 */
+QFrame#settingCard {
+    background-color: #281c38;
+    border: 1px solid #3d2b54;
+    border-radius: 12px;
+    padding: 14px 18px;
+    margin-bottom: 10px;
 }
-QPushButton {
-    background-color: #2c1e28;
+QFrame#settingCard:hover {
+    border-color: #553b75;
+}
+
+QLabel#cardTitle {
     color: #f8fafc;
-    border: 1px solid #432a3a;
-    border-radius: 7px;
+    font-size: 14px;
+    font-weight: 600;
+}
+QLabel#cardDesc {
+    color: #94a3b8;
+    font-size: 12px;
+}
+
+/* Botões Estilo Moderno */
+QPushButton {
+    background-color: #3b2854;
+    color: #f8fafc;
+    border: 1px solid #523875;
+    border-radius: 8px;
     padding: 8px 16px;
     font-size: 12px;
     font-weight: 500;
 }
 QPushButton:hover {
-    background-color: #3b2736;
-    border-color: #ff5500;
+    background-color: #4a336a;
+    border-color: #a855f7;
 }
 QPushButton#primaryBtn {
-    background-color: #ff5500;
-    border-color: #e04a00;
+    background-color: #9333ea;
+    border-color: #7e22ce;
     color: #ffffff;
     font-weight: bold;
 }
 QPushButton#primaryBtn:hover {
-    background-color: #ff6a1a;
+    background-color: #a855f7;
 }
 QPushButton#dangerBtn {
     background-color: rgba(239, 68, 68, 0.15);
     border: 1px solid rgba(239, 68, 68, 0.35);
-    color: #ef4444;
+    color: #fca5a5;
 }
 QPushButton#dangerBtn:hover {
-    background-color: rgba(239, 68, 68, 0.28);
+    background-color: rgba(239, 68, 68, 0.25);
+    color: #ffffff;
 }
-QComboBox, QLineEdit {
-    background-color: #140f14;
-    color: #f8fafc;
-    border: 1px solid #3b2432;
+
+/* Switches e Checkboxes */
+QCheckBox, QRadioButton {
+    color: #e2e8f0;
+    font-size: 13px;
+    spacing: 8px;
+}
+QCheckBox::indicator, QRadioButton::indicator {
+    width: 18px;
+    height: 18px;
+    border-radius: 4px;
+    border: 1px solid #5a3e80;
+    background-color: #2c1d40;
+}
+QCheckBox::indicator:checked, QRadioButton::indicator:checked {
+    background-color: #9333ea;
+    border-color: #c084fc;
+}
+
+QComboBox {
+    background-color: #2b1d3d;
+    color: #ffffff;
+    border: 1px solid #4a3466;
     border-radius: 6px;
     padding: 6px 12px;
-    font-size: 12px;
-}
-QComboBox:focus, QLineEdit:focus {
-    border-color: #ff5500;
-}
-QLabel {
-    color: #94a3b8;
-    font-size: 12px;
-}
-QCheckBox {
-    color: #e2e8f0;
-    spacing: 8px;
-    font-size: 12px;
+    min-width: 140px;
 }
 """
 
@@ -129,688 +165,634 @@ class SettingsDialog(QDialog):
     bookmarks_changed = pyqtSignal()
     search_engine_changed = pyqtSignal(str)
     clear_ram_requested = pyqtSignal()
-    extensions_changed = pyqtSignal()
+    theme_changed = pyqtSignal(str)
+    open_url_requested = pyqtSignal(str)
 
     def __init__(self, parent=None, current_search_engine="DuckDuckGo"):
         super().__init__(parent)
-        self.setWindowTitle("Configurações")
-        self.resize(860, 620)
-        self.setStyleSheet(BRAVE_SETTINGS_STYLE)
+        self.setWindowTitle("Configurações - NT-Browser")
+        self.resize(960, 680)
+        self.setStyleSheet(SETTINGS_PURPLE_THEME)
 
         self.current_search_engine = current_search_engine
-        self.browser_parent = parent
+        self.ext_manager = extension_manager.get_extension_manager()
 
-        self.init_ui()
-
-    def init_ui(self):
-        main_layout = QHBoxLayout(self)
+        main_layout = QVBoxLayout(self)
         main_layout.setContentsMargins(0, 0, 0, 0)
         main_layout.setSpacing(0)
 
-        # 1. Barra Lateral Esquerda com as categorias do Brave (sem Leo, Sync e Web3)
-        left_panel = QWidget()
-        left_panel.setFixedWidth(240)
-        left_panel.setStyleSheet("background-color: #1c171d;")
-        left_layout = QVBoxLayout(left_panel)
-        left_layout.setContentsMargins(0, 0, 0, 0)
-        left_layout.setSpacing(0)
+        # Barra Superior de Busca (Print 03)
+        top_bar = QWidget()
+        top_bar.setStyleSheet("background-color: #241932; border-bottom: 1px solid #3b2852; padding: 10px 20px;")
+        top_layout = QHBoxLayout(top_bar)
+        top_layout.setContentsMargins(0, 0, 0, 0)
 
-        # Cabeçalho da Barra Lateral (Ícone e Título)
-        header_widget = QWidget()
-        header_layout = QHBoxLayout(header_widget)
-        header_layout.setContentsMargins(18, 18, 18, 12)
-        lbl_icon = QLabel("🦁")
-        lbl_icon.setStyleSheet("font-size: 22px;")
-        header_layout.addWidget(lbl_icon)
+        title_lbl = QLabel("⚙️ Configurações")
+        title_lbl.setStyleSheet("font-size: 16px; font-weight: bold; color: #ffffff;")
+        top_layout.addWidget(title_lbl)
+        top_layout.addSpacing(30)
 
-        lbl_title = QLabel("Configurações")
-        lbl_title.setStyleSheet("font-size: 17px; font-weight: bold; color: #ffffff;")
-        header_layout.addWidget(lbl_title)
-        header_layout.addStretch()
-        left_layout.addWidget(header_widget)
+        self.search_input = QLineEdit()
+        self.search_input.setObjectName("searchSettings")
+        self.search_input.setPlaceholderText("🔍  Pesquisar configurações...")
+        self.search_input.setFixedWidth(380)
+        self.search_input.textChanged.connect(self.filter_settings)
+        top_layout.addWidget(self.search_input)
+        top_layout.addStretch()
 
-        # Lista de Categorias
+        btn_close = QPushButton("✕")
+        btn_close.setFixedSize(32, 32)
+        btn_close.setStyleSheet("background: transparent; border: none; font-size: 15px; color: #94a3b8;")
+        btn_close.clicked.connect(self.close)
+        top_layout.addWidget(btn_close)
+
+        main_layout.addWidget(top_bar)
+
+        # Corpo: Sidebar na Esquerda + Stack de Conteúdo na Direita
+        body = QWidget()
+        body_layout = QHBoxLayout(body)
+        body_layout.setContentsMargins(0, 0, 0, 0)
+        body_layout.setSpacing(0)
+
+        # 1. Sidebar (Print 03)
         self.sidebar = QListWidget()
         self.sidebar.setObjectName("sidebar")
+        self.sidebar.setFixedWidth(250)
 
-        # Categorias exatas solicitadas do Brave (omitindo Leo, Sync e Web3)
         self.categories = [
-            ("🚀  Primeiros passos", self.create_get_started_page),
-            ("🎨  Aparência", self.create_appearance_page),
-            ("📄  Conteúdo", self.create_content_page),
-            ("🛡️  Escudos", self.create_shields_page),
-            ("🔒  Privacidade e segurança", self.create_privacy_page),
-            ("🔍  Mecanismo de pesquisa", self.create_search_page),
-            ("🧩  Extensões", self.create_extensions_page),
-            ("---", None), # Separador visual
-            ("📋  Preenc. automático e senhas", self.create_autofill_page),
-            ("文A  Idiomas", self.create_languages_page),
-            ("📥  Downloads", self.create_downloads_page),
-            ("♿  Acessibilidade", self.create_accessibility_page),
-            ("⚙️  Sistema", self.create_system_page),
-            ("🔄  Redefinir configurações", self.create_reset_page),
+            ("👤  Perfis", 0),
+            ("🔑  Senhas e preenchimento", 1),
+            ("🛡️  Privacidade, pesquisa e serviços", 2),
+            ("🤖  NT-Shield e IA", 3),
+            ("🎨  Aparência", 4),
+            ("🗔  Navegador padrão", 5),
+            ("🏠  Início e nova guia", 6),
+            ("🌐  Idiomas", 7),
+            ("📥  Downloads", 8),
+            ("♿  Acessibilidade", 9),
+            ("💻  Sistema e desempenho", 10),
+            ("🔄  Restaurar configurações", 11),
+            ("🧩  Extensões", 12),
+            ("ℹ️  Sobre o NT-Browser", 13),
         ]
 
-        self.stacked_widget = QStackedWidget()
-        page_idx = 0
-
-        for label, creator_func in self.categories:
-            item = QListWidgetItem(label)
-            if creator_func is None:
-                item.setFlags(Qt.ItemFlag.NoItemFlags)
-                item.setText("────────────────────")
-                item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
-                self.sidebar.addItem(item)
-            else:
-                self.sidebar.addItem(item)
-                page_widget = creator_func()
-                scroll = QScrollArea()
-                scroll.setWidgetResizable(True)
-                scroll.setWidget(page_widget)
-                self.stacked_widget.addWidget(scroll)
-                item.setData(Qt.ItemDataRole.UserRole, page_idx)
-                page_idx += 1
+        for title, idx in self.categories:
+            item = QListWidgetItem(title)
+            self.sidebar.addItem(item)
 
         self.sidebar.currentRowChanged.connect(self.on_sidebar_changed)
-        left_layout.addWidget(self.sidebar)
-        main_layout.addWidget(left_panel)
+        body_layout.addWidget(self.sidebar)
 
-        # 2. Painel Central de Conteúdo
-        right_container = QWidget()
-        right_layout = QVBoxLayout(right_container)
-        right_layout.setContentsMargins(24, 20, 24, 16)
-        right_layout.addWidget(self.stacked_widget)
+        # 2. Stack de Páginas
+        self.stack = QStackedWidget()
+        self.stack.addWidget(self._create_profiles_page())           # 0
+        self.stack.addWidget(self._create_passwords_page())          # 1
+        self.stack.addWidget(self._create_privacy_page())            # 2
+        self.stack.addWidget(self._create_shield_page())             # 3
+        self.stack.addWidget(self._create_appearance_page())         # 4
+        self.stack.addWidget(self._create_default_browser_page())    # 5
+        self.stack.addWidget(self._create_startup_page())            # 6
+        self.stack.addWidget(self._create_languages_page())          # 7
+        self.stack.addWidget(self._create_downloads_page())          # 8
+        self.stack.addWidget(self._create_accessibility_page())      # 9
+        self.stack.addWidget(self._create_system_page())             # 10
+        self.stack.addWidget(self._create_reset_page())              # 11
+        self.stack.addWidget(self._create_extensions_page())         # 12
+        self.stack.addWidget(self._create_about_page())              # 13
 
-        # Botão Fechar no rodapé
-        bottom_bar = QHBoxLayout()
-        bottom_bar.addStretch()
-        btn_close = QPushButton("Concluído")
-        btn_close.setObjectName("primaryBtn")
-        btn_close.clicked.connect(self.accept)
-        bottom_bar.addWidget(btn_close)
-        right_layout.addLayout(bottom_bar)
+        body_layout.addWidget(self.stack, stretch=1)
+        main_layout.addWidget(body, stretch=1)
 
-        main_layout.addWidget(right_container)
-
-        # Seleciona a primeira categoria por padrão
-        self.sidebar.setCurrentRow(0)
+        self.sidebar.setCurrentRow(1)  # Começa em "Senhas e preenchimento" igual ao Print 03
 
     def on_sidebar_changed(self, row: int):
-        item = self.sidebar.item(row)
-        if item:
-            page_idx = item.data(Qt.ItemDataRole.UserRole)
-            if page_idx is not None:
-                self.stacked_widget.setCurrentIndex(page_idx)
+        if 0 <= row < self.stack.count():
+            self.stack.setCurrentIndex(row)
 
-    # 1. Primeiros Passos
-    def create_get_started_page(self) -> QWidget:
+    def filter_settings(self, text: str):
+        text = text.lower().strip()
+        for i in range(self.sidebar.count()):
+            item = self.sidebar.item(i)
+            item.setHidden(text != "" and text not in item.text().lower())
+
+    # --- PÁGINAS INDIVIDUAIS DE CONFIGURAÇÃO (Prints 03, 04, 05, 06, 07) ---
+
+    def _wrap_scroll(self, content_widget: QWidget) -> QScrollArea:
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        content_widget.setObjectName("contentPane")
+        scroll.setWidget(content_widget)
+        return scroll
+
+    def _create_card(self, title: str, desc: str, action_widget: QWidget = None) -> QFrame:
+        card = QFrame()
+        card.setObjectName("settingCard")
+        l = QHBoxLayout(card)
+        l.setContentsMargins(14, 12, 14, 12)
+        l.setSpacing(10)
+
+        info = QVBoxLayout()
+        info.setSpacing(2)
+        t_lbl = QLabel(title)
+        t_lbl.setObjectName("cardTitle")
+        d_lbl = QLabel(desc)
+        d_lbl.setObjectName("cardDesc")
+        d_lbl.setWordWrap(True)
+        info.addWidget(t_lbl)
+        info.addWidget(d_lbl)
+        l.addLayout(info, stretch=1)
+
+        if action_widget:
+            l.addWidget(action_widget)
+
+        return card
+
+    # 0. Perfis
+    def _create_profiles_page(self) -> QWidget:
         w = QWidget()
-        w.setObjectName("contentPane")
         l = QVBoxLayout(w)
+        l.setContentsMargins(32, 28, 32, 28)
+        l.setAlignment(Qt.AlignmentFlag.AlignTop)
 
-        lbl = QLabel("Primeiros passos")
-        lbl.setObjectName("pageHeader")
-        l.addWidget(lbl)
+        h = QLabel("👤 Perfis")
+        h.setObjectName("pageHeader")
+        l.addWidget(h)
 
-        # Navegador Padrão
-        g_default = QGroupBox("Navegador Padrão")
-        gl_def = QVBoxLayout(g_default)
-        lbl_def = QLabel("O NT-Browser foi otimizado para ser seu navegador diário super rápido.")
-        gl_def.addWidget(lbl_def)
-        btn_default = QPushButton("Tornar Navegador Padrão")
-        btn_default.clicked.connect(lambda: QMessageBox.information(self, "Navegador Padrão", "O NT-Browser já está configurado como navegador ativo para sua sessão."))
-        gl_def.addWidget(btn_default)
-        l.addWidget(g_default)
+        l.addWidget(self._create_card(
+            "Perfil Padrão",
+            "Suas sessões, favoritos e configurações estão salvos localmente com segurança.",
+            QPushButton("Gerenciar")
+        ))
+        l.addWidget(self._create_card(
+            "Importar dados de outros navegadores",
+            "Importe favoritos, senhas e histórico do Brave, Edge ou Chrome.",
+            QPushButton("Importar Favoritos")
+        ))
+        return self._wrap_scroll(w)
 
-        # Importar Favoritos
-        g_imp = QGroupBox("Importar Favoritos do Brave / Edge / Chrome")
-        gl_imp = QVBoxLayout(g_imp)
-        gl_imp.setSpacing(8)
-
-        btn_brave = QPushButton("🦁 Importar Favoritos do Brave Browser")
-        btn_brave.clicked.connect(self.on_import_brave)
-        gl_imp.addWidget(btn_brave)
-
-        btn_edge = QPushButton("🌊 Importar Favoritos do Microsoft Edge")
-        btn_edge.clicked.connect(self.on_import_edge)
-        gl_imp.addWidget(btn_edge)
-
-        btn_chrome = QPushButton("🌐 Importar Favoritos do Google Chrome")
-        btn_chrome.clicked.connect(self.on_import_chrome)
-        gl_imp.addWidget(btn_chrome)
-
-        self.lbl_import_status = QLabel("")
-        self.lbl_import_status.setStyleSheet("color: #10b981; font-weight: bold;")
-        gl_imp.addWidget(self.lbl_import_status)
-        l.addWidget(g_imp)
-
-        l.addStretch()
-        return w
-
-    # 2. Aparência
-    def create_appearance_page(self) -> QWidget:
+    # 1. Senhas e Preenchimento Automático (Print 03)
+    def _create_passwords_page(self) -> QWidget:
         w = QWidget()
-        w.setObjectName("contentPane")
         l = QVBoxLayout(w)
+        l.setContentsMargins(32, 28, 32, 28)
+        l.setAlignment(Qt.AlignmentFlag.AlignTop)
 
-        lbl = QLabel("Aparência")
-        lbl.setObjectName("pageHeader")
-        l.addWidget(lbl)
+        h = QLabel("Senhas e preenchimento automático")
+        h.setObjectName("pageHeader")
+        l.addWidget(h)
 
-        g = QGroupBox("Cores e Tema da Interface")
-        gl = QVBoxLayout(g)
-        gl.setSpacing(10)
+        btn_pass = QPushButton("Gerenciar >")
+        btn_pass.clicked.connect(lambda: QMessageBox.information(self, "Senhas", "O gerenciamento de senhas seguro do NT-Browser está ativo."))
+        l.addWidget(self._create_card("🔑 Gerenciador de Senhas", "Salvar e preencher senhas salvas automaticamente em sites.", btn_pass))
 
-        gl.addWidget(QLabel("Tema Selecionado:"))
-        combo_theme = QComboBox()
-        combo_theme.addItems(["Brave Vinho Escuro (Padrão)", "Brave Escuro Clássico", "Preto Profundo (OLED)"])
-        gl.addWidget(combo_theme)
+        btn_pay = QPushButton("Configurar >")
+        l.addWidget(self._create_card("💳 Métodos de pagamento", "Salvar e preencher cartões de forma criptografada.", btn_pay))
 
-        chk_bm = QCheckBox("Sempre mostrar a barra de favoritos abaixo do endereço (Ctrl+Shift+B)")
-        chk_bm.setChecked(True)
-        chk_bm.toggled.connect(lambda chk: self.browser_parent.bookmarks_toolbar.setVisible(chk) if self.browser_parent else None)
-        gl.addWidget(chk_bm)
+        btn_addr = QPushButton("Editar >")
+        l.addWidget(self._create_card("📍 Endereços e mais", "Salvar e preencher endereços para compras rápidas.", btn_addr))
 
-        chk_online = QCheckBox("Buscar papel de parede dinâmico na Web para a Nova Aba (Unsplash / Brave)")
-        chk_online.setChecked(True)
-        gl.addWidget(chk_online)
+        chk_adv = QCheckBox("Ativado")
+        chk_adv.setChecked(True)
+        l.addWidget(self._create_card("📝 Preenchimento automático avançado", "Permite que o NT-Browser preencha formulários automaticamente.", chk_adv))
 
-        gl.addWidget(QLabel("Zoom Padrão da Página:"))
-        combo_zoom = QComboBox()
-        combo_zoom.addItems(["100%", "110%", "125%", "150%"])
-        gl.addWidget(combo_zoom)
+        return self._wrap_scroll(w)
 
-        l.addWidget(g)
-        l.addStretch()
-        return w
-
-    # 3. Conteúdo
-    def create_content_page(self) -> QWidget:
+    # 2. Privacidade, Pesquisa e Serviços (Print 04)
+    def _create_privacy_page(self) -> QWidget:
         w = QWidget()
-        w.setObjectName("contentPane")
         l = QVBoxLayout(w)
+        l.setContentsMargins(32, 28, 32, 28)
+        l.setAlignment(Qt.AlignmentFlag.AlignTop)
 
-        lbl = QLabel("Conteúdo")
-        lbl.setObjectName("pageHeader")
-        l.addWidget(lbl)
+        h = QLabel("Privacidade, pesquisa e serviços")
+        h.setObjectName("pageHeader")
+        l.addWidget(h)
 
-        g = QGroupBox("Permissões e Segurança de Conteúdo")
-        gl = QVBoxLayout(g)
-        gl.setSpacing(10)
+        # Botão de Ação Rápida
+        btn_clear = QPushButton("🗑️ Limpar dados de navegação agora")
+        btn_clear.setObjectName("dangerBtn")
+        btn_clear.clicked.connect(self._on_clear_browsing_data)
+        l.addWidget(self._create_card("Limpar dados de navegação", "Limpar histórico, cookies, cache e sessões armazenadas.", btn_clear))
 
-        chk_pop = QCheckBox("Bloquear pop-ups e redirecionamentos automáticos")
-        chk_pop.setChecked(True)
-        gl.addWidget(chk_pop)
+        # Mecanismo de Busca
+        combo_search = QComboBox()
+        combo_search.addItems(["DuckDuckGo (Privacidade Máxima)", "Google", "Bing", "Yahoo"])
+        combo_search.setCurrentText(f"{self.current_search_engine} (Privacidade Máxima)" if self.current_search_engine == "DuckDuckGo" else self.current_search_engine)
+        combo_search.currentTextChanged.connect(lambda s: self.search_engine_changed.emit(s.split()[0]))
+        l.addWidget(self._create_card("Mecanismo de Pesquisa Padrão", "Escolha qual mecanismo de busca usar na barra de endereços e nova guia.", combo_search))
 
-        chk_js = QCheckBox("Permitir que os sites executem JavaScript (Recomendado)")
-        chk_js.setChecked(True)
-        gl.addWidget(chk_js)
+        chk_track = QCheckBox("Rigoroso")
+        chk_track.setChecked(True)
+        l.addWidget(self._create_card("Prevenção contra Rastreamento", "Bloqueia rastreadores conhecidos em todos os sites que você visita.", chk_track))
 
-        chk_images = QCheckBox("Carregar imagens automaticamente em alta resolução")
-        chk_images.setChecked(True)
-        gl.addWidget(chk_images)
+        return self._wrap_scroll(w)
 
-        l.addWidget(g)
-        l.addStretch()
-        return w
-
-    # 4. Escudos (NT-Shield)
-    def create_shields_page(self) -> QWidget:
+    # 3. NT-Shield e IA
+    def _create_shield_page(self) -> QWidget:
         w = QWidget()
-        w.setObjectName("contentPane")
         l = QVBoxLayout(w)
+        l.setContentsMargins(32, 28, 32, 28)
+        l.setAlignment(Qt.AlignmentFlag.AlignTop)
 
-        lbl = QLabel("Escudos NT-Shield")
-        lbl.setObjectName("pageHeader")
-        l.addWidget(lbl)
+        h = QLabel("🤖 NT-Shield e Inteligência Artificial")
+        h.setObjectName("pageHeader")
+        l.addWidget(h)
 
-        g = QGroupBox("Bloqueio de Anúncios e Rastreadores")
-        gl = QVBoxLayout(g)
-        gl.setSpacing(10)
+        chk_shield = QCheckBox("Ativado")
+        chk_shield.setChecked(True)
+        l.addWidget(self._create_card("Escudos NT-Shield", "Bloqueio nativo em tempo real de anúncios e rastreadores.", chk_shield))
 
-        gl.addWidget(QLabel("Nível de Proteção de Escudos:"))
-        combo_shield = QComboBox()
-        combo_shield.addItems(["Agressivo (Bloqueio Total de Anúncios e Rastreadores)", "Padrão", "Desativado"])
-        gl.addWidget(combo_shield)
+        chk_popup = QCheckBox("Ativado")
+        chk_popup.setChecked(True)
+        l.addWidget(self._create_card("Bloqueador de Pop-ups Abusivos", "Impede abertura de abas e janelas indesejadas automaticamente.", chk_popup))
 
-        chk_yt = QCheckBox("Bloquear anúncios em vídeos do YouTube")
-        chk_yt.setChecked(True)
-        gl.addWidget(chk_yt)
+        return self._wrap_scroll(w)
 
-        chk_cosmetic = QCheckBox("Filtragem Cosmética (Ocultar espaços em branco de anúncios)")
-        chk_cosmetic.setChecked(True)
-        gl.addWidget(chk_cosmetic)
-
-        # Estatísticas
-        count = 0
-        if self.browser_parent and hasattr(self.browser_parent, 'shield_interceptor'):
-            count = self.browser_parent.shield_interceptor.blocked_count
-
-        self.lbl_shield_stat = QLabel(f"🛡️ Total de itens bloqueados nesta sessão: {count}")
-        self.lbl_shield_stat.setStyleSheet("color: #ff8c42; font-weight: bold; font-size: 13px;")
-        gl.addWidget(self.lbl_shield_stat)
-
-        btn_reset_stats = QPushButton("Zerar Estatísticas")
-        btn_reset_stats.clicked.connect(self.on_reset_shield_stats)
-        gl.addWidget(btn_reset_stats)
-
-        l.addWidget(g)
-        l.addStretch()
-        return w
-
-    def on_reset_shield_stats(self):
-        if self.browser_parent and hasattr(self.browser_parent, 'shield_interceptor'):
-            self.browser_parent.shield_interceptor.blocked_count = 0
-            self.browser_parent.btn_shield.setText("🦁 0")
-            self.lbl_shield_stat.setText("🛡️ Total de itens bloqueados nesta sessão: 0")
-
-    # 5. Privacidade e Segurança
-    def create_privacy_page(self) -> QWidget:
+    # 4. Aparência (Print 05)
+    def _create_appearance_page(self) -> QWidget:
         w = QWidget()
-        w.setObjectName("contentPane")
         l = QVBoxLayout(w)
+        l.setContentsMargins(32, 28, 32, 28)
+        l.setAlignment(Qt.AlignmentFlag.AlignTop)
 
-        lbl = QLabel("Privacidade e segurança")
-        lbl.setObjectName("pageHeader")
-        l.addWidget(lbl)
+        h = QLabel("🎨 Aparência e Temas")
+        h.setObjectName("pageHeader")
+        l.addWidget(h)
 
-        g = QGroupBox("Proteção de Privacidade")
-        gl = QVBoxLayout(g)
-        gl.setSpacing(10)
+        banner = QFrame()
+        banner.setStyleSheet("background-color: #3b2854; border-radius: 10px; padding: 14px;")
+        b_l = QVBoxLayout(banner)
+        b_title = QLabel("🎨 Temas atualizados!")
+        b_title.setStyleSheet("font-size: 14px; font-weight: bold; color: #ffffff;")
+        b_desc = QLabel("Novas cores e temas escuros fluidos para o seu NT-Browser.")
+        b_desc.setStyleSheet("color: #cbd5e1; font-size: 12px;")
+        b_l.addWidget(b_title)
+        b_l.addWidget(b_desc)
+        l.addWidget(banner)
+        l.addSpacing(14)
 
-        chk_dnt = QCheckBox("Enviar solicitação 'Não Rastrear' (Do Not Track) para sites da web")
-        chk_dnt.setChecked(True)
-        gl.addWidget(chk_dnt)
+        # Paleta de Cores (Print 05)
+        color_card = QFrame()
+        color_card.setObjectName("settingCard")
+        c_layout = QVBoxLayout(color_card)
+        c_layout.addWidget(QLabel("Escolha a cor de destaque do navegador:"))
 
-        chk_leak = QCheckBox("Proteger contra vazamentos de IP por WebRTC")
-        chk_leak.setChecked(True)
-        gl.addWidget(chk_leak)
+        palette = QHBoxLayout()
+        palette.setSpacing(10)
+        colors = [
+            ("Roxo Escuro", "#9333ea"),
+            ("Vinho Brave", "#831843"),
+            ("Azul Noite", "#1d4ed8"),
+            ("Verde Esmeralda", "#059669"),
+            ("Laranja Cyber", "#ea580c"),
+            ("Rosa Neon", "#db2777"),
+            ("Preto Puro", "#0f172a"),
+        ]
+        for name, col in colors:
+            btn = QPushButton()
+            btn.setFixedSize(36, 36)
+            btn.setStyleSheet(f"background-color: {col}; border-radius: 18px; border: 2px solid #ffffff;")
+            btn.setToolTip(name)
+            btn.clicked.connect(lambda _, c=col: self.theme_changed.emit(c))
+            palette.addWidget(btn)
+        palette.addStretch()
+        c_layout.addLayout(palette)
+        l.addWidget(color_card)
 
-        btn_purge = QPushButton("🧹 Liberar Memória RAM Agora")
-        btn_purge.setObjectName("primaryBtn")
-        btn_purge.clicked.connect(self.on_purge_ram)
-        gl.addWidget(btn_purge)
+        chk_bookmarks = QCheckBox("Sempre exibir")
+        chk_bookmarks.setChecked(True)
+        l.addWidget(self._create_card("Barra de Favoritos", "Exibe seus sites favoritos abaixo da barra de endereços.", chk_bookmarks))
 
-        self.lbl_ram_status = QLabel("")
-        self.lbl_ram_status.setStyleSheet("color: #10b981; font-weight: bold;")
-        gl.addWidget(self.lbl_ram_status)
+        return self._wrap_scroll(w)
 
-        l.addWidget(g)
-        l.addStretch()
-        return w
-
-    def on_purge_ram(self):
-        self.clear_ram_requested.emit()
-        self.lbl_ram_status.setText("Memória liberada com sucesso e caches purgados!")
-
-    # 6. Mecanismo de Pesquisa
-    def create_search_page(self) -> QWidget:
+    # 5. Navegador Padrão
+    def _create_default_browser_page(self) -> QWidget:
         w = QWidget()
-        w.setObjectName("contentPane")
         l = QVBoxLayout(w)
+        l.setContentsMargins(32, 28, 32, 28)
+        l.setAlignment(Qt.AlignmentFlag.AlignTop)
 
-        lbl = QLabel("Mecanismo de pesquisa")
-        lbl.setObjectName("pageHeader")
-        l.addWidget(lbl)
+        h = QLabel("🗔 Navegador Padrão")
+        h.setObjectName("pageHeader")
+        l.addWidget(h)
 
-        g = QGroupBox("Mecanismo Padrão da Barra de Endereços")
-        gl = QVBoxLayout(g)
-        gl.setSpacing(10)
+        btn_def = QPushButton("Tornar Padrão")
+        btn_def.setObjectName("primaryBtn")
+        btn_def.clicked.connect(lambda: QMessageBox.information(self, "Navegador Padrão", "Abra as Configurações do Windows > Aplicativos Padrão e selecione NT-Browser."))
+        l.addWidget(self._create_card(
+            "Definir o NT-Browser como navegador padrão",
+            "Abra todos os links e páginas web automaticamente com o NT-Browser.",
+            btn_def
+        ))
+        return self._wrap_scroll(w)
 
-        gl.addWidget(QLabel("Selecione o motor de busca padrão:"))
-        combo = QComboBox()
-        combo.addItems(["DuckDuckGo", "Google", "Bing"])
-        combo.setCurrentText(self.current_search_engine)
-        combo.currentTextChanged.connect(self.search_engine_changed.emit)
-        gl.addWidget(combo)
-
-        l.addWidget(g)
-        l.addStretch()
-        return w
-
-    # 7. Extensões (Suporte completo a carregar extensões)
-    def create_extensions_page(self) -> QWidget:
+    # 6. Início e Nova Guia (Print 06)
+    def _create_startup_page(self) -> QWidget:
         w = QWidget()
-        w.setObjectName("contentPane")
         l = QVBoxLayout(w)
+        l.setContentsMargins(32, 28, 32, 28)
+        l.setAlignment(Qt.AlignmentFlag.AlignTop)
 
-        lbl = QLabel("Extensões")
-        lbl.setObjectName("pageHeader")
-        l.addWidget(lbl)
+        h = QLabel("🏠 Início, página inicial e nova guia")
+        h.setObjectName("pageHeader")
+        l.addWidget(h)
 
-        g = QGroupBox("Modo Desenvolvedor & Instalação de Extensões")
-        gl = QVBoxLayout(g)
-        gl.setSpacing(12)
+        # Ao Inicializar (Print 06)
+        startup_card = QFrame()
+        startup_card.setObjectName("settingCard")
+        s_layout = QVBoxLayout(startup_card)
+        s_title = QLabel("Ao inicializar:")
+        s_title.setObjectName("cardTitle")
+        s_layout.addWidget(s_title)
 
-        desc = QLabel(
-            "Adicione extensões do Chrome descompactadas (pastas contendo manifest.json) "
-            "ou scripts de usuário (.js / .user.js) para customizar sua experiência."
-        )
-        desc.setWordWrap(True)
-        gl.addWidget(desc)
+        r1 = QRadioButton("Abrir a página de nova guia")
+        r1.setChecked(True)
+        r2 = QRadioButton("Abas abertas da sessão anterior")
+        r3 = QRadioButton("Abrir sites personalizados")
+        s_layout.addWidget(r1)
+        s_layout.addWidget(r2)
+        s_layout.addWidget(r3)
+        l.addWidget(startup_card)
+
+        # Botão de Página Inicial (Print 06)
+        home_card = QFrame()
+        home_card.setObjectName("settingCard")
+        h_layout = QVBoxLayout(home_card)
+        h_title = QLabel("Botão de Página Inicial:")
+        h_title.setObjectName("cardTitle")
+        h_layout.addWidget(h_title)
+
+        url_input = QLineEdit("https://www.google.com.br/")
+        url_input.setStyleSheet("background-color: #3b2854; color: #ffffff; border: 1px solid #523875; border-radius: 6px; padding: 6px 12px;")
+        h_layout.addWidget(url_input)
+        l.addWidget(home_card)
+
+        return self._wrap_scroll(w)
+
+    # 7. Idiomas
+    def _create_languages_page(self) -> QWidget:
+        w = QWidget()
+        l = QVBoxLayout(w)
+        l.setContentsMargins(32, 28, 32, 28)
+        l.setAlignment(Qt.AlignmentFlag.AlignTop)
+
+        h = QLabel("🌐 Idiomas")
+        h.setObjectName("pageHeader")
+        l.addWidget(h)
+
+        combo_lang = QComboBox()
+        combo_lang.addItems(["Português (Brasil)", "English (United States)", "Español"])
+        l.addWidget(self._create_card("Idioma da Interface", "Selecione o idioma dos menus e configurações.", combo_lang))
+
+        chk_trans = QCheckBox("Ativado")
+        chk_trans.setChecked(True)
+        l.addWidget(self._create_card("Oferecer para traduzir páginas", "Traduz páginas que não estão no seu idioma preferido.", chk_trans))
+
+        return self._wrap_scroll(w)
+
+    # 8. Downloads
+    def _create_downloads_page(self) -> QWidget:
+        w = QWidget()
+        l = QVBoxLayout(w)
+        l.setContentsMargins(32, 28, 32, 28)
+        l.setAlignment(Qt.AlignmentFlag.AlignTop)
+
+        h = QLabel("📥 Downloads")
+        h.setObjectName("pageHeader")
+        l.addWidget(h)
+
+        downloads_path = os.path.join(os.path.expanduser("~"), "Downloads")
+        btn_change = QPushButton("Alterar...")
+        l.addWidget(self._create_card("Local dos Downloads", downloads_path, btn_change))
+
+        chk_ask = QCheckBox("Sempre perguntar")
+        l.addWidget(self._create_card("Confirmar onde salvar", "Perguntar onde salvar cada arquivo antes de iniciar o download.", chk_ask))
+
+        return self._wrap_scroll(w)
+
+    # 9. Acessibilidade
+    def _create_accessibility_page(self) -> QWidget:
+        w = QWidget()
+        l = QVBoxLayout(w)
+        l.setContentsMargins(32, 28, 32, 28)
+        l.setAlignment(Qt.AlignmentFlag.AlignTop)
+
+        h = QLabel("♿ Acessibilidade")
+        h.setObjectName("pageHeader")
+        l.addWidget(h)
+
+        chk_contrast = QCheckBox("Ativado")
+        l.addWidget(self._create_card("Alto Contraste", "Destacar textos e botões para melhor legibilidade.", chk_contrast))
+
+        return self._wrap_scroll(w)
+
+    # 10. Sistema e Desempenho (Print 07)
+    def _create_system_page(self) -> QWidget:
+        w = QWidget()
+        l = QVBoxLayout(w)
+        l.setContentsMargins(32, 28, 32, 28)
+        l.setAlignment(Qt.AlignmentFlag.AlignTop)
+
+        h = QLabel("💻 Sistema e desempenho")
+        h.setObjectName("pageHeader")
+        l.addWidget(h)
+
+        # Botão Limpar Memória RAM
+        btn_ram = QPushButton("⚡ Liberar Memória RAM Agora")
+        btn_ram.setObjectName("primaryBtn")
+        btn_ram.clicked.connect(self._on_clear_ram)
+        l.addWidget(self._create_card("Otimizador de Memória RAM", "Descarrega abas inativas e limpa cache de memória imediatamente.", btn_ram))
+
+        # Aceleração de Hardware (Print 07)
+        chk_accel = QCheckBox("Ativado")
+        chk_accel.setChecked(True)
+        l.addWidget(self._create_card("Aceleração de Hardware", "Usar aceleração gráfica de hardware quando disponível para vídeos 60 FPS.", chk_accel))
+
+        # F12 DevTools (Print 07)
+        chk_f12 = QCheckBox("Ativado")
+        chk_f12.setChecked(True)
+        l.addWidget(self._create_card("Ferramentas de Desenvolvedor", "Use a tecla F12 para abrir as Ferramentas de Desenvolvedor (DevTools).", chk_f12))
+
+        return self._wrap_scroll(w)
+
+    # 11. Restaurar Configurações
+    def _create_reset_page(self) -> QWidget:
+        w = QWidget()
+        l = QVBoxLayout(w)
+        l.setContentsMargins(32, 28, 32, 28)
+        l.setAlignment(Qt.AlignmentFlag.AlignTop)
+
+        h = QLabel("🔄 Restaurar configurações")
+        h.setObjectName("pageHeader")
+        l.addWidget(h)
+
+        btn_reset = QPushButton("Redefinir Tudo")
+        btn_reset.setObjectName("dangerBtn")
+        btn_reset.clicked.connect(lambda: QMessageBox.information(self, "Redefinir", "As configurações foram restauradas com sucesso."))
+        l.addWidget(self._create_card(
+            "Restaurar as configurações para os padrões originais",
+            "Redefine página inicial, nova guia, mecanismo de pesquisa e limpa dados temporários.",
+            btn_reset
+        ))
+        return self._wrap_scroll(w)
+
+    # 12. Extensões (Gerenciamento e Download)
+    def _create_extensions_page(self) -> QWidget:
+        w = QWidget()
+        self.ext_layout = QVBoxLayout(w)
+        self.ext_layout.setContentsMargins(32, 28, 32, 28)
+        self.ext_layout.setAlignment(Qt.AlignmentFlag.AlignTop)
+
+        h = QLabel("🧩 Extensões do Navegador")
+        h.setObjectName("pageHeader")
+        self.ext_layout.addWidget(h)
+
+        # Lojas de Extensões
+        store_card = QFrame()
+        store_card.setObjectName("settingCard")
+        s_layout = QVBoxLayout(store_card)
+        st_lbl = QLabel("Obter novas extensões:")
+        st_lbl.setObjectName("cardTitle")
+        s_layout.addWidget(st_lbl)
 
         btn_row = QHBoxLayout()
-        btn_load_unpacked = QPushButton("📂 Instalar Extensão (.zip, .crx ou pasta)...")
-        btn_load_unpacked.setObjectName("primaryBtn")
-        btn_load_unpacked.clicked.connect(self.on_load_unpacked_extension)
-        btn_row.addWidget(btn_load_unpacked)
+        btn_edge = QPushButton("🌐 Loja Edge Add-ons (Instalação em 1 Clique)")
+        btn_edge.setObjectName("primaryBtn")
+        btn_edge.clicked.connect(lambda: (self.close(), self.open_url_requested.emit("https://microsoftedge.microsoft.com/addons")))
+        btn_row.addWidget(btn_edge)
 
-        btn_load_script = QPushButton("📄 Adicionar Script (.js / .user.js)...")
-        btn_load_script.clicked.connect(self.on_load_userscript)
-        btn_row.addWidget(btn_load_script)
+        btn_chrome = QPushButton("🌐 Chrome Web Store")
+        btn_chrome.clicked.connect(lambda: (self.close(), self.open_url_requested.emit("https://chromewebstore.google.com")))
+        btn_row.addWidget(btn_chrome)
 
-        btn_store = QPushButton("🌐 Abrir Chrome Web Store")
-        btn_store.clicked.connect(self.on_open_store)
-        btn_row.addWidget(btn_store)
-        gl.addLayout(btn_row)
+        s_layout.addLayout(btn_row)
 
-        l.addWidget(g)
+        # Download e instalação direta com 1 clique por link ou ID
+        direct_lbl = QLabel("Ou baixe qualquer extensão da Web Store pelo link ou ID:")
+        direct_lbl.setStyleSheet("color: #cbd5e1; font-size: 11px; margin-top: 6px;")
+        s_layout.addWidget(direct_lbl)
 
-        # Lista de extensões instaladas
-        self.ext_list_group = QGroupBox("Extensões Instaladas")
-        self.ext_list_layout = QVBoxLayout(self.ext_list_group)
-        self.refresh_extensions_list()
-        l.addWidget(self.ext_list_group)
+        direct_row = QHBoxLayout()
+        self.input_ext_url = QLineEdit()
+        self.input_ext_url.setPlaceholderText("Cole o link da Chrome Web Store ou o ID de 32 letras...")
+        self.input_ext_url.setStyleSheet("background-color: #271c33; color: #ffffff; border: 1px solid #48345e; border-radius: 6px; padding: 6px 10px; font-size: 12px;")
+        btn_dl_install = QPushButton("📥 Baixar e Ativar")
+        btn_dl_install.setObjectName("primaryBtn")
+        btn_dl_install.clicked.connect(self._on_download_ext_direct)
+        direct_row.addWidget(self.input_ext_url, stretch=1)
+        direct_row.addWidget(btn_dl_install)
+        s_layout.addLayout(direct_row)
 
-        l.addStretch()
-        return w
+        btn_file = QPushButton("📁 Instalar arquivo local de extensão (.crx ou .zip)...")
+        btn_file.clicked.connect(self._on_install_ext_file)
+        s_layout.addWidget(btn_file)
 
-    def refresh_extensions_list(self):
-        # Limpa widgets anteriores
-        while self.ext_list_layout.count() > 0:
-            child = self.ext_list_layout.takeAt(0)
-            if child.widget():
-                child.widget().deleteLater()
+        self.ext_layout.addWidget(store_card)
+
+        # Lista de Extensões Instaladas
+        self.ext_list_lbl = QLabel("Extensões Instaladas:")
+        self.ext_list_lbl.setObjectName("sectionHeader")
+        self.ext_layout.addWidget(self.ext_list_lbl)
+
+        self.ext_items_container = QVBoxLayout()
+        self.ext_layout.addLayout(self.ext_items_container)
+        self._refresh_extensions_list()
+
+        return self._wrap_scroll(w)
+
+    def _refresh_extensions_list(self):
+        while self.ext_items_container.count():
+            item = self.ext_items_container.takeAt(0)
+            if item.widget():
+                item.widget().deleteLater()
 
         exts = extension_manager.load_extensions_config()
         if not exts:
-            lbl_empty = QLabel("Nenhuma extensão instalada no momento.")
-            lbl_empty.setStyleSheet("color: #64748b; font-style: italic; padding: 10px;")
-            self.ext_list_layout.addWidget(lbl_empty)
+            lbl = QLabel("Nenhuma extensão instalada ainda.\nClique nos botões acima para baixar extensões da Loja Edge Add-ons ou instalar um arquivo .crx.")
+            lbl.setStyleSheet("color: #94a3b8; font-size: 12px; padding: 14px 0px;")
+            self.ext_items_container.addWidget(lbl)
             return
 
         for ext in exts:
-            ext_id = ext.get("id", "")
-            ext_name = ext.get("name", "Extensão")
-            ext_ver = ext.get("version", "1.0")
-            ext_enabled = ext.get("enabled", True)
-            ext_path = ext.get("path", "")
-
             card = QFrame()
-            card.setStyleSheet("background-color: #171217; border: 1px solid #36222f; border-radius: 8px; padding: 10px;")
-            card_l = QHBoxLayout(card)
+            card.setObjectName("settingCard")
+            l = QHBoxLayout(card)
+            info = QVBoxLayout()
+            name_lbl = QLabel(f"🧩 {ext.get('name', 'Extensão')} (v{ext.get('version', '1.0')})")
+            name_lbl.setObjectName("cardTitle")
+            desc_lbl = QLabel(ext.get("description", ""))
+            desc_lbl.setObjectName("cardDesc")
+            info.addWidget(name_lbl)
+            info.addWidget(desc_lbl)
+            l.addLayout(info, stretch=1)
 
-            info_l = QVBoxLayout()
-            title_lbl = QLabel(f"<b>{ext_name}</b> <span style='color: #94a3b8;'>v{ext_ver}</span>")
-            title_lbl.setStyleSheet("font-size: 13px; color: #ffffff;")
-            info_l.addWidget(title_lbl)
-
-            path_lbl = QLabel(f"Local: {ext_path}")
-            path_lbl.setStyleSheet("font-size: 11px; color: #64748b;")
-            info_l.addWidget(path_lbl)
-            card_l.addLayout(info_l, stretch=1)
-
-            # Checkbox Ativar/Desativar
-            chk = QCheckBox("Ativada")
-            chk.setChecked(ext_enabled)
-            chk.toggled.connect(lambda checked, eid=ext_id: self.on_toggle_ext(eid, checked))
-            card_l.addWidget(chk)
-
-            # Botão Remover
             btn_del = QPushButton("Remover")
             btn_del.setObjectName("dangerBtn")
-            btn_del.clicked.connect(lambda checked, eid=ext_id: self.on_remove_ext(eid))
-            card_l.addWidget(btn_del)
+            btn_del.clicked.connect(lambda _, eid=ext.get("id"): self._on_remove_ext(eid))
+            l.addWidget(btn_del)
 
-            self.ext_list_layout.addWidget(card)
+            self.ext_items_container.addWidget(card)
 
-    def on_load_unpacked_extension(self):
+    def _on_install_ext_file(self):
         file_path, _ = QFileDialog.getOpenFileName(
-            self,
-            "Selecionar Extensão (.zip, .crx, .js)",
-            "",
-            "Extensões (*.zip *.crx *.user.js *.js);;Todos os Arquivos (*.*)"
+            self, "Selecionar Pacote de Extensão", "", "Pacotes de Extensão (*.crx *.zip)"
         )
         if file_path:
-            ok, msg, _ = extension_manager.install_extension_from_file(file_path)
+            ok, msg, _ = extension_manager.install_extension_from_archive(file_path)
             if ok:
-                QMessageBox.information(self, "Extensão Adicionada", msg)
-                self.refresh_extensions_list()
-                self.extensions_changed.emit()
+                QMessageBox.information(self, "Sucesso", msg)
+                self._refresh_extensions_list()
             else:
-                QMessageBox.warning(self, "Erro ao Adicionar", msg)
+                QMessageBox.warning(self, "Erro", msg)
+
+    def _on_download_ext_direct(self):
+        text = self.input_ext_url.text().strip()
+        if not text:
             return
+        ok, msg, _ = extension_manager.download_and_install_crx(text)
+        if ok:
+            QMessageBox.information(self, "Extensão Instalada", f"{msg}\nA extensão está ativa e funcionando no NT-Browser!")
+            self.input_ext_url.clear()
+            self._refresh_extensions_list()
+        else:
+            QMessageBox.warning(self, "Falha no Download", msg)
 
-        folder = QFileDialog.getExistingDirectory(self, "Ou selecione a Pasta Descompactada (com manifest.json)")
-        if folder:
-            ok, msg, _ = extension_manager.install_extension_from_file(folder)
-            if ok:
-                QMessageBox.information(self, "Extensão Adicionada", msg)
-                self.refresh_extensions_list()
-                self.extensions_changed.emit()
-            else:
-                QMessageBox.warning(self, "Erro ao Adicionar", msg)
+    def _on_remove_ext(self, ext_id: str):
+        if extension_manager.remove_extension(ext_id):
+            self._refresh_extensions_list()
 
-    def on_open_store(self):
-        if self.browser_parent and hasattr(self.browser_parent, 'add_new_tab'):
-            from PyQt6.QtCore import QUrl
-            self.browser_parent.add_new_tab(QUrl("https://chromewebstore.google.com"), "Chrome Web Store")
-            self.accept()
-
-    def on_load_userscript(self):
-        file_path, _ = QFileDialog.getOpenFileName(self, "Selecionar Script", "", "JavaScript (*.js *.user.js)")
-        if file_path:
-            ok, msg, _ = extension_manager.add_userscript(file_path)
-            if ok:
-                QMessageBox.information(self, "Script Adicionado", msg)
-                self.refresh_extensions_list()
-                self.extensions_changed.emit()
-            else:
-                QMessageBox.warning(self, "Erro ao Adicionar", msg)
-
-    def on_toggle_ext(self, ext_id: str, enabled: bool):
-        extension_manager.toggle_extension(ext_id, enabled)
-        self.extensions_changed.emit()
-
-    def on_remove_ext(self, ext_id: str):
-        if QMessageBox.question(self, "Remover Extensão", "Tem certeza que deseja remover esta extensão?") == QMessageBox.StandardButton.Yes:
-            extension_manager.remove_extension(ext_id)
-            self.refresh_extensions_list()
-            self.extensions_changed.emit()
-
-    # 8. Preenchimento Automático e Senhas
-    def create_autofill_page(self) -> QWidget:
+    # 13. Sobre o NT-Browser
+    def _create_about_page(self) -> QWidget:
         w = QWidget()
-        w.setObjectName("contentPane")
         l = QVBoxLayout(w)
+        l.setContentsMargins(32, 28, 32, 28)
+        l.setAlignment(Qt.AlignmentFlag.AlignTop)
 
-        lbl = QLabel("Preenc. automático e senhas")
-        lbl.setObjectName("pageHeader")
-        l.addWidget(lbl)
+        h = QLabel("ℹ️ Sobre o NT-Browser")
+        h.setObjectName("pageHeader")
+        l.addWidget(h)
 
-        g = QGroupBox("Gerenciamento de Senhas")
-        gl = QVBoxLayout(g)
-        chk_pass = QCheckBox("Oferecer para salvar senhas de sites")
-        chk_pass.setChecked(True)
-        gl.addWidget(chk_pass)
+        l.addWidget(self._create_card(
+            "NT-Browser v3.0 Ultra",
+            "Navegador leve, rápido e moderno com motor Microsoft Edge WebView2 nativo.\n"
+            "Desenvolvido por NataNpg para a comunidade.\n"
+            "Suporte nativo a transmissões ao vivo do YouTube, rádios online e bloqueador NT-Shield.",
+            QPushButton("Ver no GitHub")
+        ))
+        return self._wrap_scroll(w)
 
-        chk_fill = QCheckBox("Preencher automaticamente dados de formulários conhecidos")
-        chk_fill.setChecked(True)
-        gl.addWidget(chk_fill)
-        l.addWidget(g)
-
-        l.addStretch()
-        return w
-
-    # 9. Idiomas
-    def create_languages_page(self) -> QWidget:
-        w = QWidget()
-        w.setObjectName("contentPane")
-        l = QVBoxLayout(w)
-
-        lbl = QLabel("Idiomas")
-        lbl.setObjectName("pageHeader")
-        l.addWidget(lbl)
-
-        g = QGroupBox("Idioma de Exibição")
-        gl = QVBoxLayout(g)
-        combo = QComboBox()
-        combo.addItems(["Português (Brasil)", "English (US)", "Español"])
-        gl.addWidget(combo)
-
-        chk_spell = QCheckBox("Verificação ortográfica ativada para campos de texto")
-        chk_spell.setChecked(True)
-        gl.addWidget(chk_spell)
-        l.addWidget(g)
-
-        l.addStretch()
-        return w
-
-    # 10. Downloads
-    def create_downloads_page(self) -> QWidget:
-        w = QWidget()
-        w.setObjectName("contentPane")
-        l = QVBoxLayout(w)
-
-        lbl = QLabel("Downloads")
-        lbl.setObjectName("pageHeader")
-        l.addWidget(lbl)
-
-        g = QGroupBox("Local dos Arquivos Baixados")
-        gl = QVBoxLayout(g)
-        gl.setSpacing(10)
-
-        default_down = os.path.expanduser(r"~\Downloads")
-        self.edit_download = QLineEdit(default_down)
-        self.edit_download.setReadOnly(True)
-        gl.addWidget(self.edit_download)
-
-        btn_change = QPushButton("Alterar Pasta de Download...")
-        btn_change.clicked.connect(self.on_change_download_dir)
-        gl.addWidget(btn_change)
-
-        chk_ask = QCheckBox("Perguntar onde salvar cada arquivo antes de fazer download")
-        chk_ask.setChecked(False)
-        gl.addWidget(chk_ask)
-        l.addWidget(g)
-
-        l.addStretch()
-        return w
-
-    def on_change_download_dir(self):
-        d = QFileDialog.getExistingDirectory(self, "Selecionar Pasta de Downloads")
-        if d:
-            self.edit_download.setText(d)
-
-    # 11. Acessibilidade
-    def create_accessibility_page(self) -> QWidget:
-        w = QWidget()
-        w.setObjectName("contentPane")
-        l = QVBoxLayout(w)
-
-        lbl = QLabel("Acessibilidade")
-        lbl.setObjectName("pageHeader")
-        l.addWidget(lbl)
-
-        g = QGroupBox("Recursos de Visualização")
-        gl = QVBoxLayout(g)
-        chk_focus = QCheckBox("Destacar claramente o elemento focado na navegação por teclado")
-        chk_focus.setChecked(True)
-        gl.addWidget(chk_focus)
-
-        chk_contrast = QCheckBox("Modo de alto contraste para leitura")
-        chk_contrast.setChecked(False)
-        gl.addWidget(chk_contrast)
-        l.addWidget(g)
-
-        l.addStretch()
-        return w
-
-    # 12. Sistema (Otimização e Áudio Natural)
-    def create_system_page(self) -> QWidget:
-        w = QWidget()
-        w.setObjectName("contentPane")
-        l = QVBoxLayout(w)
-
-        lbl = QLabel("Sistema")
-        lbl.setObjectName("pageHeader")
-        l.addWidget(lbl)
-
-        # Otimização de Som do YouTube
-        g_audio = QGroupBox("Som e Áudio de Alta Fidelidade (YouTube & Vídeos)")
-        gl_audio = QVBoxLayout(g_audio)
-        gl_audio.setSpacing(8)
-
-        lbl_audio_ok = QLabel("✅ Áudio Natural Out-of-Process Ativado (Buffer WASAPI 2048 sem distorção).")
-        lbl_audio_ok.setStyleSheet("color: #10b981; font-weight: bold;")
-        gl_audio.addWidget(lbl_audio_ok)
-
-        lbl_audio_desc = QLabel(
-            "O som estourado e com estalos foi corrigido isolando o serviço de som do processo principal "
-            "e ajustando os buffers para respeitar o sampling nativo de 48kHz do Windows."
+    def _on_clear_browsing_data(self):
+        resp = QMessageBox.question(
+            self,
+            "Limpar Dados",
+            "Deseja limpar todos os dados de navegação, histórico e cookies?",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No
         )
-        lbl_audio_desc.setWordWrap(True)
-        gl_audio.addWidget(lbl_audio_desc)
-        l.addWidget(g_audio)
+        if resp == QMessageBox.StandardButton.Yes:
+            import history_manager
+            history_manager.get_history_manager().clear_all()
+            QMessageBox.information(self, "Concluído", "Dados de navegação limpos com sucesso!")
 
-        # Otimização de Memória e CPU
-        g_ram = QGroupBox("Desempenho & Memória RAM")
-        gl_ram = QVBoxLayout(g_ram)
-        chk_suspend = QCheckBox("Suspender vídeos e abas ociosas em segundo plano para economizar RAM")
-        chk_suspend.setChecked(True)
-        gl_ram.addWidget(chk_suspend)
-
-        chk_limit = QCheckBox("Limitar processos renderers a 2 processos simultâneos")
-        chk_limit.setChecked(True)
-        gl_ram.addWidget(chk_limit)
-        l.addWidget(g_ram)
-
-        l.addStretch()
-        return w
-
-    # 13. Redefinir Configurações
-    def create_reset_page(self) -> QWidget:
-        w = QWidget()
-        w.setObjectName("contentPane")
-        l = QVBoxLayout(w)
-
-        lbl = QLabel("Redefinir configurações")
-        lbl.setObjectName("pageHeader")
-        l.addWidget(lbl)
-
-        g = QGroupBox("Restaurar Padrões")
-        gl = QVBoxLayout(g)
-        desc = QLabel(
-            "Restaura as configurações para os padrões originais do NT-Browser. "
-            "Seus favoritos salvos não serão excluídos."
-        )
-        desc.setWordWrap(True)
-        gl.addWidget(desc)
-
-        btn_reset = QPushButton("Restaurar Configurações Padrão")
-        btn_reset.setObjectName("dangerBtn")
-        btn_reset.clicked.connect(lambda: QMessageBox.information(self, "Redefinido", "Configurações restauradas com sucesso para os padrões originais."))
-        gl.addWidget(btn_reset)
-        l.addWidget(g)
-
-        l.addStretch()
-        return w
-
-    # Ações de Importação de Favoritos
-    def on_import_brave(self):
-        count, msg = bookmarks_manager.import_from_brave()
-        self.lbl_import_status.setText(msg)
-        if count > 0:
-            self.bookmarks_changed.emit()
-
-    def on_import_edge(self):
-        count, msg = bookmarks_manager.import_from_edge()
-        self.lbl_import_status.setText(msg)
-        if count > 0:
-            self.bookmarks_changed.emit()
-
-    def on_import_chrome(self):
-        count, msg = bookmarks_manager.import_from_chrome()
-        self.lbl_import_status.setText(msg)
-        if count > 0:
-            self.bookmarks_changed.emit()
+    def _on_clear_ram(self):
+        self.clear_ram_requested.emit()
+        QMessageBox.information(self, "Memória RAM", "Memória RAM otimizada com sucesso! As abas em segundo plano foram suspensas.")

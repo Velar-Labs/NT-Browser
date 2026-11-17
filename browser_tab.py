@@ -121,6 +121,17 @@ class SingleWebView(QWidget):
         except Exception:
             pass
 
+        try:
+            core.DownloadStarting += self._on_download_starting
+        except Exception:
+            pass
+
+        try:
+            from extension_manager import get_extension_manager
+            get_extension_manager().register_profile(core.Profile)
+        except Exception as e:
+            print(f"[Ext] Erro ao registrar extensoes no perfil: {e}")
+
         # Se havia navegação pendente antes de terminar o init
         if self._pending_url:
             target = self._pending_url
@@ -144,11 +155,36 @@ class SingleWebView(QWidget):
         if new_url and not is_ad_request(new_url):
             self.new_tab_requested.emit(QUrl(new_url))
 
+    def _on_download_starting(self, sender, args):
+        try:
+            file_path = str(args.ResultFilePath)
+            op = args.DownloadOperation
+            if file_path.lower().endswith(".crx") or file_path.lower().endswith(".zip"):
+                def on_state_changed(s, e):
+                    from Microsoft.Web.WebView2.Core import CoreWebView2DownloadState
+                    if s.State == CoreWebView2DownloadState.Completed:
+                        try:
+                            from extension_manager import install_extension_from_archive
+                            install_extension_from_archive(file_path, self.wv.CoreWebView2.Profile)
+                        except Exception as err:
+                            print(f"[Ext] Erro auto-instalar extensão baixada: {err}")
+                op.StateChanged += on_state_changed
+        except Exception:
+            pass
+
     def _on_nav_starting(self, sender, args):
         self.loadProgress.emit(25)
 
     def _on_nav_completed(self, sender, args):
         self.loadProgress.emit(100)
+        try:
+            if args.IsSuccess:
+                cur_url = str(self.wv.Source)
+                if cur_url and not cur_url.startswith("file://"):
+                    from history_manager import get_history_manager
+                    get_history_manager().add_visit(cur_url, self._current_title or cur_url)
+        except Exception:
+            pass
 
     def _on_source_changed(self, sender, args):
         current_url = str(self.wv.Source)
@@ -160,6 +196,10 @@ class SingleWebView(QWidget):
             if t:
                 self._current_title = str(t)
                 self.titleChanged.emit(self._current_title)
+                cur_url = str(self.wv.Source)
+                if cur_url and not cur_url.startswith("file://"):
+                    from history_manager import get_history_manager
+                    get_history_manager().add_visit(cur_url, self._current_title)
         except Exception:
             pass
 
@@ -230,6 +270,43 @@ class SingleWebView(QWidget):
     def stop(self):
         try:
             self.wv.Stop()
+        except Exception:
+            pass
+
+    def zoom_in(self):
+        try:
+            self.wv.ZoomFactor = round(min(3.0, self.wv.ZoomFactor + 0.1), 2)
+        except Exception:
+            pass
+
+    def zoom_out(self):
+        try:
+            self.wv.ZoomFactor = round(max(0.5, self.wv.ZoomFactor - 0.1), 2)
+        except Exception:
+            pass
+
+    def reset_zoom(self):
+        try:
+            self.wv.ZoomFactor = 1.0
+        except Exception:
+            pass
+
+    def get_zoom_level(self) -> int:
+        try:
+            return int(round(self.wv.ZoomFactor * 100))
+        except Exception:
+            return 100
+
+    def open_devtools(self):
+        try:
+            if self._init_done and self.wv.CoreWebView2:
+                self.wv.CoreWebView2.OpenDevToolsWindow()
+        except Exception:
+            pass
+
+    def print_page(self):
+        try:
+            self.runJavaScript("window.print();")
         except Exception:
             pass
 
@@ -429,6 +506,31 @@ class BrowserTab(QWidget):
 
     def reload(self):
         self.active_view.reload()
+
+    def zoom_in(self):
+        if self.active_view:
+            self.active_view.zoom_in()
+
+    def zoom_out(self):
+        if self.active_view:
+            self.active_view.zoom_out()
+
+    def reset_zoom(self):
+        if self.active_view:
+            self.active_view.reset_zoom()
+
+    def get_zoom_level(self) -> int:
+        if self.active_view:
+            return self.active_view.get_zoom_level()
+        return 100
+
+    def open_devtools(self):
+        if self.active_view:
+            self.active_view.open_devtools()
+
+    def print_page(self):
+        if self.active_view:
+            self.active_view.print_page()
 
     def freeze_inactive(self):
         """Pausa vídeos em segundo plano apenas se estiverem mudos, para economizar RAM."""

@@ -3,10 +3,17 @@ import json
 import shutil
 import uuid
 import zipfile
+import io
+import re
+import urllib.request
 from typing import List, Dict, Optional
-from PyQt6.QtCore import QObject, pyqtSignal, QUrl
+from PyQt6.QtCore import QObject, pyqtSignal
 
-EXTENSIONS_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "extensions.json")
+EXTENSIONS_DIR = os.path.join(
+    os.environ.get("LOCALAPPDATA", os.path.dirname(os.path.abspath(__file__))),
+    "NTBrowser", "extensions"
+)
+EXTENSIONS_FILE = os.path.join(EXTENSIONS_DIR, "extensions.json")
 
 def load_extensions_config() -> List[Dict]:
     """Carrega a lista de extensões salvas em extensions.json."""
@@ -21,228 +28,212 @@ def load_extensions_config() -> List[Dict]:
 def save_extensions_config(extensions: List[Dict]) -> bool:
     """Salva a lista de extensões no arquivo JSON."""
     try:
+        os.makedirs(os.path.dirname(EXTENSIONS_FILE), exist_ok=True)
         with open(EXTENSIONS_FILE, "w", encoding="utf-8") as f:
             json.dump(extensions, f, indent=2, ensure_ascii=False)
         return True
     except Exception:
         return False
 
-def get_chromium_extension_paths() -> str:
-    """Retorna os caminhos das pastas de extensões descompactadas ativas formatados para o Chromium (--load-extension)."""
-    extensions = load_extensions_config()
-    paths = []
-    for ext in extensions:
-        if ext.get("enabled", True):
-            ext_path = ext.get("path")
-            # Apenas diretórios com manifest.json podem ser passados ao Chromium
-            if ext_path and os.path.isdir(ext_path) and os.path.exists(os.path.join(ext_path, "manifest.json")):
-                paths.append(ext_path)
-    return ",".join(paths)
-
-def add_unpacked_extension(folder_path: str) -> tuple[bool, str, Optional[Dict]]:
-    """Valida e adiciona uma extensão descompactada a partir da pasta que contém manifest.json."""
-    if not os.path.isdir(folder_path):
-        return False, "O caminho selecionado não é uma pasta válida.", None
-
-    manifest_path = os.path.join(folder_path, "manifest.json")
-    if not os.path.exists(manifest_path):
-        return False, "A pasta selecionada não contém um arquivo 'manifest.json' válido.", None
-
-    try:
-        with open(manifest_path, "r", encoding="utf-8") as f:
-            manifest = json.load(f)
-    except Exception as e:
-        return False, f"Falha ao ler manifest.json: {str(e)}", None
-
-    name = manifest.get("name", os.path.basename(folder_path))
-    version = manifest.get("version", "1.0")
-    description = manifest.get("description", "Extensão do usuário")
-
-    extensions = load_extensions_config()
-
-    # Verifica se já está instalada pelo caminho
-    for ext in extensions:
-        if os.path.abspath(ext.get("path", "")) == os.path.abspath(folder_path):
-            return False, f"A extensão '{name}' já está instalada.", ext
-
-    ext_id = f"ext_{uuid.uuid4().hex[:8]}"
-    new_ext = {
-        "id": ext_id,
-        "name": name,
-        "version": version,
-        "description": description,
-        "path": os.path.abspath(folder_path),
-        "type": "unpacked",
-        "enabled": True,
-        "manifest": manifest
-    }
-
-    extensions.append(new_ext)
-    save_extensions_config(extensions)
-    return True, f"Extensão '{name}' instalada com sucesso!", new_ext
-
-def add_userscript(file_path: str) -> tuple[bool, str, Optional[Dict]]:
-    """Adiciona um script de usuário (.user.js ou .js)."""
+def install_extension_from_archive(file_path: str, core_profile=None) -> tuple[bool, str, Optional[Dict]]:
+    """Descompacta e instala uma extensão (.crx ou .zip)."""
     if not os.path.isfile(file_path):
         return False, "Arquivo não encontrado.", None
 
-    name = os.path.basename(file_path)
-    ext_id = f"script_{uuid.uuid4().hex[:8]}"
-    new_ext = {
-        "id": ext_id,
-        "name": name,
-        "version": "1.0",
-        "description": "Script de usuário customizado",
-        "path": os.path.abspath(file_path),
-        "type": "userscript",
-        "enabled": True,
-        "manifest": {}
-    }
+    try:
+        with open(file_path, "rb") as f:
+            data = f.read()
 
-    extensions = load_extensions_config()
-    extensions.append(new_ext)
-    save_extensions_config(extensions)
-    return True, f"Script '{name}' instalado com sucesso!", new_ext
+        pk_idx = data.find(b"PK\x03\x04")
+        if pk_idx == -1:
+            return False, "Arquivo inválido ou não é um pacote ZIP/CRX válido.", None
 
-def install_extension_from_file(file_path: str) -> tuple[bool, str, Optional[Dict]]:
-    """Instala uma extensão a partir de um arquivo .zip, .crx, pasta descompactada ou script .user.js."""
-    if not os.path.exists(file_path):
-        return False, "O caminho especificado não existe.", None
+        ext_id = str(uuid.uuid4())[:8]
+        dest_folder = os.path.join(EXTENSIONS_DIR, ext_id)
+        os.makedirs(dest_folder, exist_ok=True)
 
-    if os.path.isdir(file_path):
-        return add_unpacked_extension(file_path)
+        zip_data = data[pk_idx:]
+        with zipfile.ZipFile(io.BytesIO(zip_data)) as zf:
+            zf.extractall(dest_folder)
 
-    lower = file_path.lower()
-    if lower.endswith((".zip", ".crx")):
-        base_dir = os.path.dirname(os.path.abspath(__file__))
-        folder_name = os.path.splitext(os.path.basename(file_path))[0]
-        dest_dir = os.path.join(base_dir, "extensions_installed", folder_name)
-        try:
-            os.makedirs(dest_dir, exist_ok=True)
-            with zipfile.ZipFile(file_path, 'r') as zip_ref:
-                zip_ref.extractall(dest_dir)
+        manifest_path = os.path.join(dest_folder, "manifest.json")
+        if not os.path.exists(manifest_path):
+            shutil.rmtree(dest_folder, ignore_errors=True)
+            return False, "A extensão não contém um 'manifest.json' válido.", None
 
-            # Procura pelo manifest.json na raiz ou em subdiretórios
-            target_folder = dest_dir
-            if not os.path.exists(os.path.join(dest_dir, "manifest.json")):
-                for root, dirs, files in os.walk(dest_dir):
-                    if "manifest.json" in files:
-                        target_folder = root
-                        break
+        with open(manifest_path, "r", encoding="utf-8", errors="ignore") as f:
+            manifest = json.load(f)
 
-            return add_unpacked_extension(target_folder)
-        except Exception as e:
-            return False, f"Falha ao descompactar extensão: {str(e)}", None
+        name = manifest.get("name", os.path.basename(file_path))
+        version = manifest.get("version", "1.0")
+        description = manifest.get("description", "Extensão instalada no NT-Browser")
 
-    elif lower.endswith((".js", ".user.js")):
-        return add_userscript(file_path)
+        ext_info = {
+            "id": ext_id,
+            "name": name,
+            "version": version,
+            "description": description,
+            "path": dest_folder,
+            "type": "unpacked",
+            "enabled": True
+        }
 
-    return False, "Formato não suportado. Escolha uma pasta, arquivo .zip, .crx ou .js.", None
+        # Registra no WebView2 nativo se disponível
+        if core_profile:
+            try:
+                core_profile.AddBrowserExtensionAsync(dest_folder)
+            except Exception as e:
+                print(f"[Ext] Erro ao registrar no WebView2: {e}")
 
-def toggle_extension(ext_id: str, enabled: bool) -> bool:
-    """Ativa ou desativa uma extensão pelo ID."""
-    extensions = load_extensions_config()
-    updated = False
-    for ext in extensions:
-        if ext.get("id") == ext_id:
-            ext["enabled"] = enabled
-            updated = True
-            break
-    if updated:
+        # Salva na configuração
+        extensions = load_extensions_config()
+        extensions.append(ext_info)
         save_extensions_config(extensions)
-    return updated
+
+        return True, f"Extensão '{name}' instalada com sucesso!", ext_info
+    except Exception as e:
+        return False, f"Falha ao instalar extensão: {str(e)}", None
+
+def download_and_install_crx(identifier_or_url: str, core_profile=None) -> tuple[bool, str, Optional[Dict]]:
+    """
+    Baixa uma extensão do Chrome Web Store ou Edge Add-ons pelo link ou ID de 32 caracteres,
+    descompacta e registra automaticamente no NT-Browser.
+    """
+    cleaned = identifier_or_url.strip()
+    # Extrai o ID de 32 caracteres da URL se fornecida
+    m = re.search(r'([a-p]{32})', cleaned)
+    if not m:
+        return False, "ID de extensão inválido (deve conter 32 letras minúsculas ou link da Chrome Web Store).", None
+    
+    ext_id = m.group(1)
+    crx_url = f"https://clients2.google.com/service/update2/crx?response=redirect&prodversion=130.0.0.0&acceptformat=crx2,crx3&x=id%3D{ext_id}%26uc"
+    
+    try:
+        req = urllib.request.Request(
+            crx_url,
+            headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36"}
+        )
+        temp_dir = os.path.join(EXTENSIONS_DIR, "_temp")
+        os.makedirs(temp_dir, exist_ok=True)
+        temp_crx = os.path.join(temp_dir, f"{ext_id}.crx")
+        
+        with urllib.request.urlopen(req, timeout=30) as resp, open(temp_crx, "wb") as out_f:
+            shutil.copyfileobj(resp, out_f)
+            
+        success, msg, info = install_extension_from_archive(temp_crx, core_profile)
+        try:
+            if os.path.exists(temp_crx):
+                os.remove(temp_crx)
+        except Exception:
+            pass
+        return success, msg, info
+    except Exception as e:
+        return False, f"Erro ao baixar extensão: {str(e)}", None
+
+def install_extension_from_folder(folder_path: str, core_profile=None) -> tuple[bool, str, Optional[Dict]]:
+    """Instala uma extensão a partir de uma pasta com manifest.json."""
+    if not os.path.isdir(folder_path):
+        return False, "Pasta inválida.", None
+
+    manifest_path = os.path.join(folder_path, "manifest.json")
+    if not os.path.exists(manifest_path):
+        return False, "Pasta não contém 'manifest.json'.", None
+
+    try:
+        with open(manifest_path, "r", encoding="utf-8", errors="ignore") as f:
+            manifest = json.load(f)
+
+        ext_id = str(uuid.uuid4())[:8]
+        dest_folder = os.path.join(EXTENSIONS_DIR, ext_id)
+        shutil.copytree(folder_path, dest_folder)
+
+        name = manifest.get("name", os.path.basename(folder_path))
+        version = manifest.get("version", "1.0")
+        description = manifest.get("description", "Extensão do usuário")
+
+        ext_info = {
+            "id": ext_id,
+            "name": name,
+            "version": version,
+            "description": description,
+            "path": dest_folder,
+            "type": "unpacked",
+            "enabled": True
+        }
+
+        if core_profile:
+            try:
+                core_profile.AddBrowserExtensionAsync(dest_folder)
+            except Exception as e:
+                print(f"[Ext] Erro ao registrar no WebView2: {e}")
+
+        extensions = load_extensions_config()
+        extensions.append(ext_info)
+        save_extensions_config(extensions)
+
+        return True, f"Extensão '{name}' instalada com sucesso!", ext_info
+    except Exception as e:
+        return False, f"Falha ao instalar: {str(e)}", None
 
 def remove_extension(ext_id: str) -> bool:
-    """Remove uma extensão pelo ID."""
+    """Remove uma extensão do disco e da configuração."""
     extensions = load_extensions_config()
-    initial_len = len(extensions)
-    extensions = [ext for ext in extensions if ext.get("id") != ext_id]
-    if len(extensions) != initial_len:
+    target = None
+    for ext in extensions:
+        if ext.get("id") == ext_id:
+            target = ext
+            break
+
+    if target:
+        folder = target.get("path")
+        if folder and os.path.exists(folder):
+            shutil.rmtree(folder, ignore_errors=True)
+        extensions = [e for e in extensions if e.get("id") != ext_id]
         save_extensions_config(extensions)
         return True
     return False
 
+def toggle_extension(ext_id: str, enabled: bool) -> bool:
+    """Ativa ou desativa uma extensão."""
+    extensions = load_extensions_config()
+    for ext in extensions:
+        if ext.get("id") == ext_id:
+            ext["enabled"] = enabled
+            save_extensions_config(extensions)
+            return True
+    return False
+
 class ExtensionManager(QObject):
-    """Gerencia a lista e configurações de extensões do usuário."""
+    """Gerencia a lista e registro das extensões do usuário no WebView2."""
     extension_changed = pyqtSignal()
 
-    def __init__(self, profile=None, parent=None):
+    def __init__(self, parent=None):
         super().__init__(parent)
-        self.profile = profile
-        self.active_scripts = []
+        self.active_profiles = []
+
+    def register_profile(self, core_profile):
+        """Registra todas as extensões ativas no perfil do WebView2."""
+        if not core_profile or core_profile in self.active_profiles:
+            return
+        self.active_profiles.append(core_profile)
+
+        extensions = load_extensions_config()
+        for ext in extensions:
+            if ext.get("enabled", True):
+                ext_path = ext.get("path")
+                if ext_path and os.path.exists(ext_path) and os.path.exists(os.path.join(ext_path, "manifest.json")):
+                    try:
+                        core_profile.AddBrowserExtensionAsync(ext_path)
+                    except Exception as e:
+                        print(f"[Ext] Erro ao carregar extensão {ext.get('name')}: {e}")
 
     def reload_extensions_in_profile(self):
-        """Atualiza a lista de extensões ativas."""
-        if self.profile:
-            profile_scripts = self.profile.scripts()
-            for script in self.active_scripts:
-                try:
-                    profile_scripts.remove(script)
-                except Exception:
-                    pass
-            self.active_scripts.clear()
-
-            extensions = load_extensions_config()
-            for ext in extensions:
-                if not ext.get("enabled", True):
-                    continue
-
-                ext_path = ext.get("path")
-                if not ext_path or not os.path.exists(ext_path):
-                    continue
-
-                if ext.get("type") == "unpacked":
-                    self._inject_unpacked_extension(ext)
-                elif ext.get("type") == "userscript":
-                    self._inject_userscript(ext)
-
         self.extension_changed.emit()
 
-    def _inject_unpacked_extension(self, ext: Dict):
-        """Injeta content_scripts declarados no manifest.json."""
-        manifest = ext.get("manifest", {})
-        folder_path = ext.get("path", "")
-        content_scripts = manifest.get("content_scripts", [])
+_mgr_instance = None
 
-        for idx, cs in enumerate(content_scripts):
-            js_files = cs.get("js", [])
-            css_files = cs.get("css", [])
-            run_at = cs.get("run_at", "document_idle")
-
-            combined_js = []
-
-            # 1. Converte arquivos CSS em injeção de estilo DOM
-            for css_file in css_files:
-                css_path = os.path.join(folder_path, css_file)
-                if os.path.exists(css_path):
-                    try:
-                        with open(css_path, "r", encoding="utf-8", errors="ignore") as f:
-                            css_content = f.read()
-                        clean_css = json.dumps(css_content)
-                        combined_js.append(f"""
-                        (function() {{
-                            var style = document.createElement('style');
-                            style.type = 'text/css';
-                            style.textContent = {clean_css};
-                            (document.head || document.documentElement).appendChild(style);
-                        }})();
-                        """)
-                    except Exception:
-                        pass
-
-            # 2. Concatena os arquivos JavaScript
-            for js_file in js_files:
-                js_path = os.path.join(folder_path, js_file)
-                if os.path.exists(js_path):
-                    try:
-                        with open(js_path, "r", encoding="utf-8", errors="ignore") as f:
-                            combined_js.append(f.read())
-                    except Exception:
-                        pass
-
-            if combined_js and self.profile:
-                pass
-
-    def _inject_userscript(self, ext: Dict):
-        """Injeta um user script (.user.js)."""
-        pass
+def get_extension_manager() -> ExtensionManager:
+    global _mgr_instance
+    if _mgr_instance is None:
+        _mgr_instance = ExtensionManager()
+    return _mgr_instance
