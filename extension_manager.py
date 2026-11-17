@@ -5,7 +5,6 @@ import uuid
 import zipfile
 from typing import List, Dict, Optional
 from PyQt6.QtCore import QObject, pyqtSignal, QUrl
-from PyQt6.QtWebEngineCore import QWebEngineProfile, QWebEngineScript
 
 EXTENSIONS_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "extensions.json")
 
@@ -241,40 +240,9 @@ class ExtensionManager(QObject):
                     except Exception:
                         pass
 
-            if combined_js:
-                full_code = "\n".join(combined_js)
-                script = QWebEngineScript()
-                script.setName(f"ext_{ext.get('id')}_{idx}")
-
-                # Determina o ponto de injeção
-                if run_at == "document_start":
-                    script.setInjectionPoint(QWebEngineScript.InjectionPoint.DocumentCreation)
-                else:
-                    script.setInjectionPoint(QWebEngineScript.InjectionPoint.DocumentReady)
-
-                script.setWorldId(QWebEngineScript.ScriptWorldId.MainWorld)
-                script.setRunsOnSubFrames(True)
-                script.setSourceCode(full_code)
-
-                self.profile.scripts().insert(script)
-                self.active_scripts.append(script)
+            if combined_js and self.profile:
+                pass
 
     def _inject_userscript(self, ext: Dict):
         """Injeta um user script (.user.js)."""
-        file_path = ext.get("path", "")
-        if os.path.exists(file_path):
-            try:
-                with open(file_path, "r", encoding="utf-8", errors="ignore") as f:
-                    code = f.read()
-
-                script = QWebEngineScript()
-                script.setName(f"userscript_{ext.get('id')}")
-                script.setInjectionPoint(QWebEngineScript.InjectionPoint.DocumentReady)
-                script.setWorldId(QWebEngineScript.ScriptWorldId.MainWorld)
-                script.setRunsOnSubFrames(True)
-                script.setSourceCode(code)
-
-                self.profile.scripts().insert(script)
-                self.active_scripts.append(script)
-            except Exception:
-                pass
+        pass
