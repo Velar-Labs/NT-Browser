@@ -251,7 +251,15 @@ class SingleWebView(QWidget):
         if not self._shield.is_enabled:
             return
         uri = str(args.Request.Uri)
-        if is_ad_request(uri):
+        is_main_doc = False
+        try:
+            from Microsoft.Web.WebView2.Core import CoreWebView2WebResourceContext
+            if args.ResourceContext == CoreWebView2WebResourceContext.Document:
+                is_main_doc = True
+        except Exception:
+            pass
+
+        if is_ad_request(uri, is_main_document=is_main_doc):
             # Bloqueia a requisição de anúncio imediatamente
             response = self.wv.CoreWebView2.Environment.CreateWebResourceResponse(None, 403, "Blocked by NT-Shield", "")
             args.Response = response
@@ -268,16 +276,23 @@ class SingleWebView(QWidget):
         try:
             file_path = str(args.ResultFilePath)
             op = args.DownloadOperation
-            if file_path.lower().endswith(".crx") or file_path.lower().endswith(".zip"):
-                def on_state_changed(s, e):
-                    from Microsoft.Web.WebView2.Core import CoreWebView2DownloadState
-                    if s.State == CoreWebView2DownloadState.Completed:
+            def on_state_changed(s, e):
+                from Microsoft.Web.WebView2.Core import CoreWebView2DownloadState
+                if s.State == CoreWebView2DownloadState.Completed:
+                    # Aplica Mark-of-the-Web (Zone.Identifier = 3 para verificação pelo Windows Defender)
+                    try:
+                        zone_file = file_path + ":Zone.Identifier"
+                        with open(zone_file, "w") as zf:
+                            zf.write("[ZoneTransfer]\r\nZoneId=3\r\n")
+                    except Exception:
+                        pass
+                    if file_path.lower().endswith(".crx") or file_path.lower().endswith(".zip"):
                         try:
                             from extension_manager import install_extension_from_archive
                             install_extension_from_archive(file_path, self.wv.CoreWebView2.Profile)
                         except Exception as err:
                             print(f"[Ext] Erro auto-instalar extensão baixada: {err}")
-                op.StateChanged += on_state_changed
+            op.StateChanged += on_state_changed
         except Exception:
             pass
 
@@ -528,6 +543,26 @@ class SingleWebView(QWidget):
         super().mousePressEvent(event)
         self.focused.emit(self)
 
+    def destroy_view(self):
+        """Encerra a instância WebView2, libera recursos COM e fecha processos subjacentes."""
+        try:
+            self._init_done = False
+            if hasattr(self, 'wv_hwnd') and self.wv_hwnd:
+                user32.ShowWindow(self.wv_hwnd, 0)
+                user32.SetParent(self.wv_hwnd, 0)
+            if hasattr(self, 'wv') and self.wv:
+                try:
+                    self.wv.Stop()
+                except Exception:
+                    pass
+                try:
+                    self.wv.Dispose()
+                except Exception:
+                    pass
+                self.wv = None
+        except Exception as e:
+            print(f"[SingleWebView] Erro ao liberar WebView2: {e}")
+
 
 class BrowserTab(QWidget):
     """
@@ -749,3 +784,13 @@ class BrowserTab(QWidget):
         self.primary_view.set_low_memory(False)
         if self.secondary_view:
             self.secondary_view.set_low_memory(False)
+
+    def destroy(self):
+        """Destrói todas as views associadas a esta aba para evitar vazamento de memória."""
+        try:
+            if hasattr(self, 'primary_view') and self.primary_view:
+                self.primary_view.destroy_view()
+            if hasattr(self, 'secondary_view') and self.secondary_view:
+                self.secondary_view.destroy_view()
+        except Exception as e:
+            print(f"[BrowserTab] Erro ao destruir aba: {e}")

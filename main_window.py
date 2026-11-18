@@ -1,4 +1,6 @@
 import os
+import json
+import tempfile
 import ctypes
 from ctypes import wintypes
 from typing import Optional
@@ -637,27 +639,29 @@ QMenu::separator {{
 BRAVE_BURGUNDY_THEME = generate_browser_theme("#831843", "dark")
 LIGHT_THEME = generate_browser_theme("#1d4ed8", "light")
 
+SESSION_RESTORE_FILE = os.path.join(
+    os.environ.get("LOCALAPPDATA", os.path.dirname(os.path.abspath(__file__))),
+    "NTBrowser", "session_restore.json"
+)
+
 class DraggableTabStrip(QWidget):
-    """Faixa de abas que permite arrastar e maximizar a janela sem borda ao clicar no espaço vazio."""
+    """Faixa de abas que permite arrastar e maximizar a janela sem borda com suporte nativo ao Aero Snap do Windows."""
     def __init__(self, window, parent=None):
         super().__init__(parent)
         self.window_ref = window
-        self._drag_pos = None
 
     def mousePressEvent(self, event):
         if event.button() == Qt.MouseButton.LeftButton:
-            self._drag_pos = event.globalPosition().toPoint() - self.window_ref.frameGeometry().topLeft()
-            event.accept()
-
-    def mouseMoveEvent(self, event):
-        if self._drag_pos is not None and event.buttons() == Qt.MouseButton.LeftButton:
-            if self.window_ref.isMaximized():
-                self.window_ref.showNormal()
-            self.window_ref.move(event.globalPosition().toPoint() - self._drag_pos)
-            event.accept()
-
-    def mouseReleaseEvent(self, event):
-        self._drag_pos = None
+            try:
+                hwnd = int(self.window_ref.winId())
+                ctypes.windll.user32.ReleaseCapture()
+                # WM_SYSCOMMAND = 0x0112, SC_MOVE + HTCAPTION = 0xF012 (Arrasto nativo DWM com suporte a Aero Snap e Snap Assist)
+                ctypes.windll.user32.SendMessageW(hwnd, 0x0112, 0xF012, 0)
+                event.accept()
+                return
+            except Exception:
+                pass
+        super().mousePressEvent(event)
 
     def mouseDoubleClickEvent(self, event):
         if event.button() == Qt.MouseButton.LeftButton:
@@ -1053,7 +1057,7 @@ class MainWindow(QMainWindow):
         self.statusBar().showMessage("NT-Browser • Fluidez Máxima e Áudio Cristalino", 4000)
 
         self.setup_shortcuts()
-        self.add_new_tab()
+        self.restore_session_or_new_tab()
 
     def setup_shortcuts(self):
         # Ctrl + T
@@ -1290,6 +1294,7 @@ class MainWindow(QMainWindow):
         tab.setUrl(qurl)
         if hasattr(self, 'vertical_tabs'):
             self.vertical_tabs.sync_with_tabs(self.tabs)
+        self.save_session_state(clean_exit=False)
         return tab
 
     def close_tab(self, index: int):
@@ -1303,6 +1308,8 @@ class MainWindow(QMainWindow):
         if self.tabs.count() > 1:
             self.tabs.removeTab(index)
             if tab:
+                if hasattr(tab, "destroy"):
+                    tab.destroy()
                 tab.deleteLater()
         else:
             current = self.current_tab()
@@ -1311,6 +1318,8 @@ class MainWindow(QMainWindow):
 
         if hasattr(self, 'vertical_tabs'):
             self.vertical_tabs.sync_with_tabs(self.tabs)
+
+        self.save_session_state(clean_exit=False)
 
     def current_tab(self) -> Optional[BrowserTab]:
         widget = self.tabs.currentWidget()
@@ -1352,6 +1361,7 @@ class MainWindow(QMainWindow):
                         self.tabs.setTabIcon(idx, icon)
                         if hasattr(self, 'vertical_tabs'):
                             self.vertical_tabs.set_tab_icon(idx, icon)
+            self.save_session_state(clean_exit=False)
 
     def update_url_bar(self, qurl: QUrl):
         url_str = qurl.toString()
@@ -1710,3 +1720,70 @@ class MainWindow(QMainWindow):
             "<p>Design vinho escuro e interface baseada no Brave Browser, sem serviços pesados em segundo plano.</p>"
             "<p>Desenvolvido por <a href='https://github.com/NataNpg'>NataNpg</a>.</p>"
         )
+
+    def save_session_state(self, clean_exit: bool = False):
+        """Salva o estado das abas abertas de forma atômica para recuperação de sessão em caso de queda."""
+        try:
+            dir_path = os.path.dirname(SESSION_RESTORE_FILE)
+            os.makedirs(dir_path, exist_ok=True)
+            open_tabs = []
+            for i in range(self.tabs.count()):
+                t = self.tabs.widget(i)
+                if isinstance(t, BrowserTab):
+                    u = t.url().toString()
+                    if u and not u.startswith("file://") and u != "about:blank" and "newtab" not in u:
+                        open_tabs.append({
+                            "url": u,
+                            "title": t.title() or u
+                        })
+            payload = {
+                "clean_exit": clean_exit,
+                "current_index": self.tabs.currentIndex(),
+                "tabs": open_tabs
+            }
+            with tempfile.NamedTemporaryFile("w", dir=dir_path, delete=False, encoding="utf-8") as tf:
+                json.dump(payload, tf, ensure_ascii=False, indent=2)
+                temp_path = tf.name
+            os.replace(temp_path, SESSION_RESTORE_FILE)
+        except Exception as e:
+            print(f"[Session] Erro ao salvar sessão: {e}")
+
+    def restore_session_or_new_tab(self):
+        """Restaura as abas da sessão anterior se o navegador foi fechado ou após uma queda."""
+        restored = False
+        if os.path.exists(SESSION_RESTORE_FILE):
+            try:
+                with open(SESSION_RESTORE_FILE, "r", encoding="utf-8") as f:
+                    data = json.load(f)
+                tabs = data.get("tabs", [])
+                if tabs:
+                    for t_info in tabs:
+                        url = t_info.get("url")
+                        title = t_info.get("title", "Nova Guia")
+                        if url:
+                            self.add_new_tab(QUrl(url), label=title[:18])
+                            restored = True
+                    curr_idx = min(data.get("current_index", 0), self.tabs.count() - 1)
+                    if curr_idx >= 0:
+                        self.tabs.setCurrentIndex(curr_idx)
+            except Exception as e:
+                print(f"[Session] Erro ao restaurar sessão: {e}")
+                restored = False
+
+        if not restored or self.tabs.count() == 0:
+            self.add_new_tab()
+
+    def closeEvent(self, event):
+        """Finalização segura: salva sessão e descarrega todos os WebViews liberando memória RAM."""
+        try:
+            self.save_session_state(clean_exit=True)
+        except Exception:
+            pass
+        try:
+            for i in range(self.tabs.count()):
+                tab = self.tabs.widget(i)
+                if tab and hasattr(tab, "destroy"):
+                    tab.destroy()
+        except Exception:
+            pass
+        super().closeEvent(event)

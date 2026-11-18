@@ -33,16 +33,15 @@ DEFAULT_BLOCKED_DOMAINS = {
     "clickaine.com", "trafficstars.com", "plugrush.com"
 }
 
-# Padrões comuns de URLs de anúncios
+# Padrões específicos de URLs de anúncios e rastreadores (sem falsos positivos em links legítimos)
 AD_URL_PATTERNS = [
-    re.compile(r"/(ads|ad|banner|banners|popunder|popup)/", re.IGNORECASE),
-    re.compile(r"[?&](utm_source|ad_id|ad_unit|ad_type)=", re.IGNORECASE),
-    re.compile(r"/advert(ising|s|isement)?/", re.IGNORECASE),
-    re.compile(r"/sponsored/", re.IGNORECASE),
+    re.compile(r"/(pagead|popunder|adserver|addelivery|adservice|ad_placement)/", re.IGNORECASE),
+    re.compile(r"/advert(ising|isement)/", re.IGNORECASE),
     re.compile(r"google_ads_", re.IGNORECASE),
+    re.compile(r"[?&](ad_unit|ad_type|ad_client)=", re.IGNORECASE),
 ]
 
-def is_ad_request(url: str) -> bool:
+def is_ad_request(url: str, is_main_document: bool = False) -> bool:
     """Verifica se uma URL pertence a uma rede de anúncios, rastreadores ou pop-ups."""
     if not url:
         return False
@@ -59,9 +58,17 @@ def is_ad_request(url: str) -> bool:
         ):
             return False
 
+        # Verifica domínios explicitamente bloqueados
         for domain in DEFAULT_BLOCKED_DOMAINS:
             if host == domain or host.endswith("." + domain):
                 return True
+
+        # Se for a navegação da página principal (document), NUNCA bloquear por heurística de regex,
+        # para evitar falsos positivos que impeçam o usuário de abrir sites normais com parâmetros.
+        if is_main_document:
+            return False
+
+        # Para sub-recursos (imagens, scripts, trackers), avalia os padrões
         for pattern in AD_URL_PATTERNS:
             if pattern.search(url):
                 return True

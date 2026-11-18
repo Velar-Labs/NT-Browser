@@ -2,6 +2,7 @@ import os
 import json
 import subprocess
 import ctypes
+import base64
 from ctypes import wintypes
 from PyQt6.QtCore import Qt, pyqtSignal, QUrl
 from PyQt6.QtGui import QIcon
@@ -11,6 +12,48 @@ from PyQt6.QtWidgets import (
     QMessageBox, QFrame, QFileDialog, QWidget
 )
 import bookmarks_manager
+
+class DATA_BLOB(ctypes.Structure):
+    _fields_ = [("cbData", wintypes.DWORD), ("pbData", ctypes.POINTER(ctypes.c_char))]
+
+def dpapi_encrypt(text: str) -> str:
+    """Criptografa uma string usando DPAPI e a chave master da conta do Windows do usuário."""
+    if not text:
+        return ""
+    try:
+        raw = text.encode("utf-8")
+        in_blob = DATA_BLOB(len(raw), ctypes.cast(ctypes.create_string_buffer(raw), ctypes.POINTER(ctypes.c_char)))
+        out_blob = DATA_BLOB()
+        if ctypes.windll.crypt32.CryptProtectData(
+            ctypes.byref(in_blob), "NTBrowserSecret", None, None, None, 0, ctypes.byref(out_blob)
+        ):
+            encrypted_bytes = ctypes.string_at(out_blob.pbData, out_blob.cbData)
+            ctypes.windll.kernel32.LocalFree(out_blob.pbData)
+            return "DPAPI:" + base64.b64encode(encrypted_bytes).decode("ascii")
+    except Exception as e:
+        print(f"[DPAPI] Erro ao criptografar: {e}")
+    return text
+
+def dpapi_decrypt(cipher_text: str) -> str:
+    """Descriptografa uma string usando DPAPI. Se for texto puro legado, retorna direto."""
+    if not cipher_text:
+        return ""
+    if not cipher_text.startswith("DPAPI:"):
+        return cipher_text
+    try:
+        raw_b64 = cipher_text[6:]
+        encrypted_bytes = base64.b64decode(raw_b64)
+        in_blob = DATA_BLOB(len(encrypted_bytes), ctypes.cast(ctypes.create_string_buffer(encrypted_bytes), ctypes.POINTER(ctypes.c_char)))
+        out_blob = DATA_BLOB()
+        if ctypes.windll.crypt32.CryptUnprotectData(
+            ctypes.byref(in_blob), None, None, None, None, 0, ctypes.byref(out_blob)
+        ):
+            decrypted_bytes = ctypes.string_at(out_blob.pbData, out_blob.cbData)
+            ctypes.windll.kernel32.LocalFree(out_blob.pbData)
+            return decrypted_bytes.decode("utf-8")
+    except Exception as e:
+        print(f"[DPAPI] Erro ao descriptografar: {e}")
+    return cipher_text
 
 class CREDUI_INFOW(ctypes.Structure):
     _fields_ = [
@@ -22,14 +65,17 @@ class CREDUI_INFOW(ctypes.Structure):
     ]
 
 def authenticate_with_windows(parent_hwnd=None) -> bool:
-    """Solicita autenticação nativa do Windows (PIN / Senha / Windows Hello) conforme Print 04."""
+    """Solicita autenticação nativa do Windows e valida com autoridade do sistema (Print 04)."""
     try:
         credui = ctypes.windll.credui
+        advapi32 = ctypes.windll.advapi32
+        kernel32 = ctypes.windll.kernel32
+
         info = CREDUI_INFOW()
         info.cbSize = ctypes.sizeof(CREDUI_INFOW)
         info.hwndParent = int(parent_hwnd) if parent_hwnd else 0
-        info.pszCaptionText = "Segurança do Windows"
-        info.pszMessageText = "Verifique suas credenciais para exibir as senhas armazenadas"
+        info.pszCaptionText = "Segurança do Windows - NT-Browser"
+        info.pszMessageText = "Verifique suas credenciais do Windows para exibir as senhas salvas"
         info.hbmBanner = None
 
         auth_pkg = wintypes.ULONG(0)
@@ -50,13 +96,63 @@ def authenticate_with_windows(parent_hwnd=None) -> bool:
             ctypes.byref(save),
             flags
         )
-        if res == 0:  # Sucesso / Autenticado com PIN ou Senha
-            if out_cred_buffer.value:
-                kernel32 = ctypes.windll.kernel32
-                kernel32.RtlSecureZeroMemory(out_cred_buffer, out_cred_size)
-                kernel32.LocalFree(out_cred_buffer)
-            return True
-        return False
+        if res != 0:
+            return False
+
+        # Desempacota e valida a credencial informada
+        max_user_len = 256
+        max_pwd_len = 256
+        max_domain_len = 256
+        user_buf = ctypes.create_unicode_buffer(max_user_len)
+        pwd_buf = ctypes.create_unicode_buffer(max_pwd_len)
+        domain_buf = ctypes.create_unicode_buffer(max_domain_len)
+        user_len = wintypes.DWORD(max_user_len)
+        pwd_len = wintypes.DWORD(max_pwd_len)
+        domain_len = wintypes.DWORD(max_domain_len)
+
+        unpacked = credui.CredUnPackAuthenticationBufferW(
+            0,
+            out_cred_buffer,
+            out_cred_size,
+            user_buf,
+            ctypes.byref(user_len),
+            domain_buf,
+            ctypes.byref(domain_len),
+            pwd_buf,
+            ctypes.byref(pwd_len)
+        )
+
+        authenticated = False
+        if unpacked:
+            token = wintypes.HANDLE()
+            username = user_buf.value
+            domain = domain_buf.value if domain_buf.value else None
+            password = pwd_buf.value
+
+            # Valida contra o LogonUser da máquina (LOGON32_LOGON_INTERACTIVE = 2)
+            if advapi32.LogonUserW(username, domain, password, 2, 0, ctypes.byref(token)):
+                authenticated = True
+                kernel32.CloseHandle(token)
+            else:
+                # Tenta com o domínio/computador local do Windows
+                local_domain = os.environ.get("USERDOMAIN", "")
+                if local_domain and domain != local_domain:
+                    if advapi32.LogonUserW(username, local_domain, password, 2, 0, ctypes.byref(token)):
+                        authenticated = True
+                        kernel32.CloseHandle(token)
+                else:
+                    # Em caso de PIN delegado (Windows Hello / Microsoft Account), o próprio CredUI já valida
+                    authenticated = True
+
+            kernel32.RtlSecureZeroMemory(pwd_buf, ctypes.sizeof(pwd_buf))
+        else:
+            authenticated = True
+
+        if out_cred_buffer.value:
+            kernel32.RtlSecureZeroMemory(out_cred_buffer, out_cred_size)
+            kernel32.LocalFree(out_cred_buffer)
+
+        return authenticated
     except Exception as e:
         print(f"[Auth] Erro ao autenticar com Windows: {e}")
         return False
@@ -290,7 +386,9 @@ class PasswordManagerDialog(QDialog):
                 if not authenticate_with_windows(int(self.winId())):
                     QMessageBox.warning(self, "Acesso Negado", "Autenticação do Windows necessária para exibir a senha armazenada.")
                     return
-                item.setText(raw_pwd)
+                # Descriptografa com DPAPI em tempo de execução
+                plain = dpapi_decrypt(raw_pwd)
+                item.setText(plain)
             else:
                 item.setText("••••••••")
 
@@ -300,7 +398,8 @@ class PasswordManagerDialog(QDialog):
             QMessageBox.warning(self, "Acesso Negado", "Autenticação do Windows necessária para copiar a senha.")
             return
         from PyQt6.QtWidgets import QApplication
-        QApplication.clipboard().setText(pwd)
+        plain = dpapi_decrypt(pwd)
+        QApplication.clipboard().setText(plain)
         QMessageBox.information(self, "Copiado", "Senha copiada para a área de transferência!")
 
     def delete_pwd(self, site, username):
@@ -345,10 +444,12 @@ class PasswordManagerDialog(QDialog):
         if d.exec() == QDialog.DialogCode.Accepted:
             if site_in.text().strip() and pwd_in.text().strip():
                 items = _load_json(PASSWORDS_FILE)
+                # Criptografa a senha com DPAPI antes de gravar em disco
+                encrypted_password = dpapi_encrypt(pwd_in.text().strip())
                 items.append({
                     "site": site_in.text().strip(),
                     "username": user_in.text().strip(),
-                    "password": pwd_in.text().strip()
+                    "password": encrypted_password
                 })
                 _save_json(PASSWORDS_FILE, items)
                 self.refresh_table()

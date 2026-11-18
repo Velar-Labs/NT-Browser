@@ -1,12 +1,16 @@
 import os
 import json
 import time
+import tempfile
+import threading
 from typing import List, Dict
 
 HISTORY_FILE = os.path.join(
     os.environ.get("LOCALAPPDATA", os.path.dirname(os.path.abspath(__file__))),
     "NTBrowser", "history.json"
 )
+
+_history_lock = threading.Lock()
 
 class HistoryManager:
     def __init__(self):
@@ -16,28 +20,36 @@ class HistoryManager:
         self._load()
 
     def _load(self):
-        if os.path.exists(HISTORY_FILE):
-            try:
-                with open(HISTORY_FILE, "r", encoding="utf-8") as f:
-                    data = json.load(f)
-                    self.history = data.get("history", [])
-                    self.recently_closed = data.get("recently_closed", [])
-            except Exception:
+        with _history_lock:
+            if os.path.exists(HISTORY_FILE):
+                try:
+                    with open(HISTORY_FILE, "r", encoding="utf-8") as f:
+                        data = json.load(f)
+                        self.history = data.get("history", [])
+                        self.recently_closed = data.get("recently_closed", [])
+                except Exception:
+                    self.history = []
+                    self.recently_closed = []
+            else:
                 self.history = []
                 self.recently_closed = []
-        else:
-            self.history = []
-            self.recently_closed = []
 
     def _save(self):
-        try:
-            with open(HISTORY_FILE, "w", encoding="utf-8") as f:
-                json.dump({
+        """Gravação atômica: imune a corrupções por interrupção ou queda de energia."""
+        with _history_lock:
+            try:
+                dir_path = os.path.dirname(HISTORY_FILE)
+                os.makedirs(dir_path, exist_ok=True)
+                payload = {
                     "history": self.history[:1000],  # Limite de 1000 itens
                     "recently_closed": self.recently_closed[:100]
-                }, f, ensure_ascii=False, indent=2)
-        except Exception:
-            pass
+                }
+                with tempfile.NamedTemporaryFile("w", dir=dir_path, delete=False, encoding="utf-8") as tf:
+                    json.dump(payload, tf, ensure_ascii=False, indent=2)
+                    temp_path = tf.name
+                os.replace(temp_path, HISTORY_FILE)
+            except Exception as e:
+                print(f"[History] Erro ao salvar atômico: {e}")
 
     def add_visit(self, url: str, title: str, icon_url: str = ""):
         if not url or url.startswith("file://") or url == "about:blank":
