@@ -1701,7 +1701,8 @@ class MainWindow(QMainWindow):
         if ok and text.strip():
             tab = self.current_tab()
             if tab:
-                tab.primary_view.runJavaScript(f"window.find('{text.strip()}')")
+                safe_query = json.dumps(text.strip())
+                tab.primary_view.runJavaScript(f"window.find({safe_query})")
 
     def open_devtools(self):
         tab = self.current_tab()
