@@ -1,11 +1,16 @@
 import json
 import os
 import glob
+import tempfile
 
-BOOKMARKS_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "bookmarks.json")
+BOOKMARKS_DIR = os.path.join(
+    os.environ.get("LOCALAPPDATA", os.path.dirname(os.path.abspath(__file__))),
+    "NTBrowser"
+)
+BOOKMARKS_FILE = os.path.join(BOOKMARKS_DIR, "bookmarks.json")
 
 def load_bookmarks():
-    """Carrega os favoritos salvos localmente no NT-Browser."""
+    """Carrega os favoritos salvos localmente no perfil do usuário do NT-Browser."""
     if os.path.exists(BOOKMARKS_FILE):
         try:
             with open(BOOKMARKS_FILE, "r", encoding="utf-8") as f:
@@ -15,12 +20,16 @@ def load_bookmarks():
     return []
 
 def save_bookmarks(bookmarks_list):
-    """Salva a lista de favoritos no arquivo local."""
+    """Salva a lista de favoritos no arquivo local do usuário de forma atômica."""
     try:
-        with open(BOOKMARKS_FILE, "w", encoding="utf-8") as f:
-            json.dump(bookmarks_list, f, indent=2, ensure_ascii=False)
+        os.makedirs(BOOKMARKS_DIR, exist_ok=True)
+        with tempfile.NamedTemporaryFile("w", dir=BOOKMARKS_DIR, delete=False, encoding="utf-8") as tf:
+            json.dump(bookmarks_list, tf, indent=2, ensure_ascii=False)
+            temp_path = tf.name
+        os.replace(temp_path, BOOKMARKS_FILE)
         return True
-    except Exception:
+    except Exception as e:
+        print(f"[Bookmarks] Erro ao salvar favoritos: {e}")
         return False
 
 def add_bookmark(title, url):

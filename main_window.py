@@ -10,7 +10,7 @@ from PyQt6.QtWidgets import (
     QMainWindow, QTabWidget, QToolBar, QLineEdit, QProgressBar,
     QWidget, QHBoxLayout, QVBoxLayout, QPushButton, QLabel,
     QMessageBox, QDialog, QMenu, QToolButton, QScrollArea, QFileDialog,
-    QTabBar, QStackedWidget, QInputDialog
+    QTabBar, QStackedWidget, QInputDialog, QApplication
 )
 from browser_tab import BrowserTab
 from adblocker import get_nt_shield
@@ -1163,9 +1163,13 @@ class MainWindow(QMainWindow):
         self.bookmarks_toolbar.clear()
         bms = bookmarks_manager.load_bookmarks()
         if not bms:
-            btn_imp = QPushButton("⭐ Importar Favoritos do Brave / Edge")
-            btn_imp.setStyleSheet("color: #ff5500; font-size: 11px;")
-            btn_imp.clicked.connect(self.open_settings)
+            hint = QLabel("💡 Pressione ⭐ (Ctrl + D) para favoritar páginas")
+            hint.setStyleSheet("color: #94a3b8; font-size: 11px; padding: 2px 8px;")
+            self.bookmarks_toolbar.addWidget(hint)
+
+            btn_imp = QPushButton("Importar do Navegador")
+            btn_imp.setStyleSheet("color: #ff5500; font-size: 11px; font-weight: bold; padding: 2px 8px; border: 1px solid rgba(255,85,0,0.3); border-radius: 4px;")
+            btn_imp.clicked.connect(self.open_bookmarks_import_dialog)
             self.bookmarks_toolbar.addWidget(btn_imp)
             return
 
@@ -1182,7 +1186,7 @@ class MainWindow(QMainWindow):
             else:
                 btn.setText(f"🔖 {display_title}")
 
-            btn.setToolTip(f"{title}\n{url}")
+            btn.setToolTip(f"{title}\n{url}\n(Clique com botão direito para opções)")
             btn.setStyleSheet("""
                 QPushButton {
                     font-size: 11px;
@@ -1196,6 +1200,8 @@ class MainWindow(QMainWindow):
                 }
             """)
             btn.clicked.connect(lambda checked, target_url=url: self.open_bookmark_url(target_url))
+            btn.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+            btn.customContextMenuRequested.connect(lambda pos, target_url=url, target_title=title: self.show_bookmark_context_menu(pos, target_url, target_title))
             self.bookmarks_toolbar.addWidget(btn)
 
         if len(bms) > 18:
@@ -1203,6 +1209,34 @@ class MainWindow(QMainWindow):
             btn_more.setStyleSheet("color: #a18a91; font-size: 11px;")
             btn_more.clicked.connect(self.show_all_bookmarks_menu)
             self.bookmarks_toolbar.addWidget(btn_more)
+
+    def show_bookmark_context_menu(self, pos, url: str, title: str):
+        sender = self.sender()
+        if not sender:
+            return
+        menu = QMenu(self)
+        a_open_tab = menu.addAction("Abrir em Nova Guia")
+        a_open_tab.triggered.connect(lambda: self.add_new_tab(QUrl(url)))
+        a_copy = menu.addAction("Copiar Endereço")
+        a_copy.triggered.connect(lambda: QApplication.clipboard().setText(url))
+        menu.addSeparator()
+        a_del = menu.addAction("Excluir Favorito")
+        a_del.triggered.connect(lambda: self.delete_single_bookmark(url))
+        menu.exec(sender.mapToGlobal(pos))
+
+    def delete_single_bookmark(self, url: str):
+        bookmarks_manager.remove_bookmark(url)
+        self.load_bookmarks_bar()
+        current = self.current_tab()
+        if current:
+            self.update_bookmark_icon_state(current.url().toString())
+        self.statusBar().showMessage("Favorito removido com sucesso.", 2500)
+
+    def open_bookmarks_import_dialog(self):
+        from credentials_dialogs import BookmarkImportDialog
+        dlg = BookmarkImportDialog(self)
+        dlg.bookmarks_imported.connect(self.load_bookmarks_bar)
+        dlg.exec()
 
     def open_bookmark_url(self, target_url: str):
         tab = self.current_tab()
