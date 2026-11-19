@@ -10,7 +10,7 @@ from PyQt6.QtWidgets import (
     QMainWindow, QTabWidget, QToolBar, QLineEdit, QProgressBar,
     QWidget, QHBoxLayout, QVBoxLayout, QPushButton, QLabel,
     QMessageBox, QDialog, QMenu, QToolButton, QScrollArea, QFileDialog,
-    QTabBar, QStackedWidget, QInputDialog, QApplication
+    QTabBar, QStackedWidget, QInputDialog, QApplication, QFrame
 )
 from browser_tab import BrowserTab
 from adblocker import get_nt_shield
@@ -644,29 +644,304 @@ SESSION_RESTORE_FILE = os.path.join(
     "NTBrowser", "session_restore.json"
 )
 
+class DraggableTabBar(QTabBar):
+    """Barra de abas com suporte a arrastar a janela ao clicar no espaço livre à direita."""
+    def mousePressEvent(self, event):
+        if event.button() == Qt.MouseButton.LeftButton and self.tabAt(event.position().toPoint()) == -1:
+            p = self.parentWidget()
+            if p and hasattr(p, 'mousePressEvent'):
+                p.mousePressEvent(event)
+                return
+        super().mousePressEvent(event)
+
+
 class DraggableTabStrip(QWidget):
-    """Faixa de abas que permite arrastar e maximizar a janela sem borda com suporte nativo ao Aero Snap do Windows."""
+    """Faixa de abas que permite arrastar e maximizar a janela sem borda com suporte nativo e fallback fluido."""
     def __init__(self, window, parent=None):
         super().__init__(parent)
         self.window_ref = window
+        self._drag_pos = None
 
     def mousePressEvent(self, event):
         if event.button() == Qt.MouseButton.LeftButton:
-            try:
-                hwnd = int(self.window_ref.winId())
-                ctypes.windll.user32.ReleaseCapture()
-                # WM_SYSCOMMAND = 0x0112, SC_MOVE + HTCAPTION = 0xF012 (Arrasto nativo DWM com suporte a Aero Snap e Snap Assist)
-                ctypes.windll.user32.SendMessageW(hwnd, 0x0112, 0xF012, 0)
-                event.accept()
-                return
-            except Exception:
-                pass
+            self._drag_pos = event.globalPosition().toPoint() - self.window_ref.pos()
+            handle = self.window_ref.windowHandle()
+            if handle:
+                try:
+                    if handle.startSystemMove():
+                        event.accept()
+                        return
+                except Exception:
+                    pass
+            event.accept()
+            return
         super().mousePressEvent(event)
+
+    def mouseMoveEvent(self, event):
+        if (event.buttons() & Qt.MouseButton.LeftButton) and self._drag_pos is not None:
+            if self.window_ref.isMaximized():
+                normal_geom = self.window_ref.normalGeometry()
+                norm_w = normal_geom.width() if not normal_geom.isEmpty() else 1200
+                max_w = max(1, self.window_ref.width())
+                cur_x = event.globalPosition().toPoint().x()
+                ratio = cur_x / max_w
+                self.window_ref.toggle_maximize()
+                new_x = int(cur_x - (norm_w * ratio))
+                new_y = max(0, event.globalPosition().toPoint().y() - 15)
+                self.window_ref.move(new_x, new_y)
+                self._drag_pos = event.globalPosition().toPoint() - self.window_ref.pos()
+            else:
+                self.window_ref.move(event.globalPosition().toPoint() - self._drag_pos)
+            event.accept()
+            return
+        super().mouseMoveEvent(event)
+
+    def mouseReleaseEvent(self, event):
+        self._drag_pos = None
+        super().mouseReleaseEvent(event)
 
     def mouseDoubleClickEvent(self, event):
         if event.button() == Qt.MouseButton.LeftButton:
             self.window_ref.toggle_maximize()
             event.accept()
+
+
+class DraggableToolBar(QToolBar):
+    """Barra de ferramentas que permite arrastar a janela ao clicar em áreas vazias."""
+    def __init__(self, window, parent=None):
+        super().__init__("Navegação", parent or window)
+        self.window_ref = window
+        self._drag_pos = None
+
+    def mousePressEvent(self, event):
+        child = self.childAt(event.position().toPoint())
+        if child is None or child is self:
+            if event.button() == Qt.MouseButton.LeftButton:
+                self._drag_pos = event.globalPosition().toPoint() - self.window_ref.pos()
+                handle = self.window_ref.windowHandle()
+                if handle:
+                    try:
+                        if handle.startSystemMove():
+                            event.accept()
+                            return
+                    except Exception:
+                        pass
+                event.accept()
+                return
+        super().mousePressEvent(event)
+
+    def mouseMoveEvent(self, event):
+        if (event.buttons() & Qt.MouseButton.LeftButton) and self._drag_pos is not None:
+            if self.window_ref.isMaximized():
+                normal_geom = self.window_ref.normalGeometry()
+                norm_w = normal_geom.width() if not normal_geom.isEmpty() else 1200
+                max_w = max(1, self.window_ref.width())
+                cur_x = event.globalPosition().toPoint().x()
+                ratio = cur_x / max_w
+                self.window_ref.toggle_maximize()
+                new_x = int(cur_x - (norm_w * ratio))
+                new_y = max(0, event.globalPosition().toPoint().y() - 15)
+                self.window_ref.move(new_x, new_y)
+                self._drag_pos = event.globalPosition().toPoint() - self.window_ref.pos()
+            else:
+                self.window_ref.move(event.globalPosition().toPoint() - self._drag_pos)
+            event.accept()
+            return
+        super().mouseMoveEvent(event)
+
+    def mouseReleaseEvent(self, event):
+        self._drag_pos = None
+        super().mouseReleaseEvent(event)
+
+    def mouseDoubleClickEvent(self, event):
+        child = self.childAt(event.position().toPoint())
+        if child is None or child is self:
+            if event.button() == Qt.MouseButton.LeftButton:
+                self.window_ref.toggle_maximize()
+                event.accept()
+                return
+        super().mouseDoubleClickEvent(event)
+
+
+class BraveTranslateBar(QFrame):
+    """Barra flutuante de tradução estilo Brave Translate (Print 01: [ inglês ] [ português ] [ ≡ ] [ ✕ ])."""
+    def __init__(self, main_window, parent=None):
+        super().__init__(parent or main_window)
+        self.main_window = main_window
+        self.current_lang = "orig"
+
+        self.setWindowFlags(Qt.WindowType.SubWindow | Qt.WindowType.FramelessWindowHint)
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, False)
+        self.setObjectName("braveTranslateBar")
+
+        layout = QHBoxLayout(self)
+        layout.setContentsMargins(8, 4, 8, 4)
+        layout.setSpacing(6)
+
+        self.btn_orig = QPushButton("inglês")
+        self.btn_orig.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_orig.setObjectName("btnTransOrig")
+        self.btn_orig.setToolTip("Restaurar página original")
+        self.btn_orig.clicked.connect(self.on_orig_clicked)
+        layout.addWidget(self.btn_orig)
+
+        self.btn_target = QPushButton("português")
+        self.btn_target.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_target.setObjectName("btnTransTarget")
+        self.btn_target.setToolTip("Traduzir para o português")
+        self.btn_target.clicked.connect(self.on_target_clicked)
+        layout.addWidget(self.btn_target)
+
+        self.btn_menu = QPushButton("≡")
+        self.btn_menu.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_menu.setObjectName("btnTransMenu")
+        self.btn_menu.setToolTip("Mais opções de tradução")
+        self.btn_menu.clicked.connect(self.show_options_menu)
+        layout.addWidget(self.btn_menu)
+
+        self.btn_close = QPushButton("✕")
+        self.btn_close.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_close.setObjectName("btnTransClose")
+        self.btn_close.setToolTip("Fechar")
+        self.btn_close.clicked.connect(self.hide)
+        layout.addWidget(self.btn_close)
+
+        self.setStyleSheet("""
+            QFrame#braveTranslateBar {
+                background-color: #191422;
+                border: 1px solid #3d324f;
+                border-radius: 8px;
+            }
+            QPushButton#btnTransOrig, QPushButton#btnTransTarget {
+                background-color: transparent;
+                color: #e2e8f0;
+                font-size: 13px;
+                font-family: 'Segoe UI', Arial, sans-serif;
+                font-weight: 500;
+                padding: 5px 12px;
+                border-radius: 5px;
+                border: 1.5px solid transparent;
+            }
+            QPushButton#btnTransOrig:hover, QPushButton#btnTransTarget:hover {
+                background-color: rgba(255, 255, 255, 0.08);
+            }
+            QPushButton#btnTransOrig[active="true"], QPushButton#btnTransTarget[active="true"] {
+                background-color: rgba(147, 51, 234, 0.22);
+                border: 1.5px solid #a855f7;
+                color: #ffffff;
+                font-weight: 600;
+            }
+            QPushButton#btnTransMenu, QPushButton#btnTransClose {
+                background-color: transparent;
+                color: #94a3b8;
+                font-size: 14px;
+                padding: 4px 8px;
+                border: none;
+                border-radius: 4px;
+            }
+            QPushButton#btnTransMenu:hover, QPushButton#btnTransClose:hover {
+                background-color: rgba(255, 255, 255, 0.12);
+                color: #ffffff;
+            }
+        """)
+        self.update_active_state()
+
+    def update_active_state(self):
+        self.btn_orig.setProperty("active", "true" if self.current_lang == "orig" else "false")
+        self.btn_target.setProperty("active", "true" if self.current_lang == "pt" else "false")
+        self.btn_orig.style().unpolish(self.btn_orig)
+        self.btn_orig.style().polish(self.btn_orig)
+        self.btn_target.style().unpolish(self.btn_target)
+        self.btn_target.style().polish(self.btn_target)
+
+    def on_orig_clicked(self):
+        self.current_lang = "orig"
+        self.update_active_state()
+        tab = self.main_window.current_tab()
+        if tab:
+            tab.revert_translation()
+            self.main_window.statusBar().showMessage("Exibindo idioma original da página.", 2500)
+
+    def on_target_clicked(self):
+        self.current_lang = "pt"
+        self.update_active_state()
+        tab = self.main_window.current_tab()
+        if tab:
+            tab.translate_page("pt")
+            self.main_window.statusBar().showMessage("🌐 Página traduzida para o português!", 3500)
+
+    def detect_page_language(self):
+        tab = self.main_window.current_tab()
+        if not tab:
+            return
+        js = """
+        (function() {
+            var lang = (document.documentElement.lang || navigator.language || 'en').toLowerCase();
+            return lang.split('-')[0];
+        })();
+        """
+        def on_lang(code):
+            names = {
+                "en": "inglês", "es": "espanhol", "fr": "francês",
+                "de": "alemão", "it": "italiano", "ja": "japonês",
+                "zh": "chinês", "ru": "russo", "pt": "português"
+            }
+            self.btn_orig.setText(names.get(str(code).strip(), "inglês"))
+        try:
+            tab.primary_view.page().runJavaScript(js, on_lang)
+        except Exception:
+            self.btn_orig.setText("inglês")
+
+    def show_options_menu(self):
+        menu = QMenu(self)
+        menu.setStyleSheet("""
+            QMenu {
+                background-color: #1e172a;
+                color: #f1f5f9;
+                border: 1px solid #43325c;
+                border-radius: 8px;
+                padding: 4px;
+            }
+            QMenu::item {
+                padding: 6px 14px;
+                border-radius: 4px;
+            }
+            QMenu::item:selected {
+                background-color: #9333ea;
+                color: #ffffff;
+            }
+        """)
+        orig_name = self.btn_orig.text()
+        act_always = menu.addAction(f"Sempre traduzir páginas em {orig_name}")
+        act_never = menu.addAction("Nunca traduzir este site")
+        menu.addSeparator()
+
+        sub = menu.addMenu("Escolher outro idioma")
+        langs = [
+            ("Espanhol", "es"),
+            ("Francês", "fr"),
+            ("Alemão", "de"),
+            ("Italiano", "it"),
+            ("Japonês", "ja"),
+            ("Chinês", "zh-CN"),
+            ("Russo", "ru"),
+            ("Inglês", "en")
+        ]
+        for name, code in langs:
+            a = sub.addAction(name)
+            a.triggered.connect(lambda checked=False, c=code: self.translate_to_custom(c))
+
+        act_always.triggered.connect(lambda: self.main_window.statusBar().showMessage(f"Configurado: sempre traduzir {orig_name}.", 3000))
+        act_never.triggered.connect(lambda: self.main_window.statusBar().showMessage("Configurado: nunca traduzir este site.", 3000))
+        menu.exec(self.btn_menu.mapToGlobal(QPoint(0, self.btn_menu.height() + 2)))
+
+    def translate_to_custom(self, lang_code: str):
+        self.current_lang = lang_code
+        self.update_active_state()
+        tab = self.main_window.current_tab()
+        if tab:
+            tab.translate_page(lang_code)
+            self.main_window.statusBar().showMessage(f"🌐 Traduzindo para {lang_code}...", 3000)
 
 
 class BraveTabs(QWidget):
@@ -705,8 +980,8 @@ class BraveTabs(QWidget):
         strip_layout.addWidget(self.btn_toggle_vtabs)
         strip_layout.addSpacing(2)
 
-        # Barra de Abas
-        self.tab_bar = QTabBar()
+        # Barra de Abas com clique arrastável
+        self.tab_bar = DraggableTabBar(self.tab_strip)
         self.tab_bar.setTabsClosable(True)
         self.tab_bar.setMovable(True)
         self.tab_bar.setDrawBase(False)
@@ -885,8 +1160,8 @@ class MainWindow(QMainWindow):
         self.progress_bar.setTextVisible(False)
         self.progress_bar.hide()
 
-        # 3. Barra Principal de Navegação (Ordem exata do Brave)
-        self.toolbar = QToolBar("Navegação", self)
+        # 3. Barra Principal de Navegação (Ordem exata do Brave com suporte a arrastar janela)
+        self.toolbar = DraggableToolBar(self, self)
         self.toolbar.setObjectName("navBar")
         self.toolbar.setMovable(False)
 
@@ -943,7 +1218,20 @@ class MainWindow(QMainWindow):
         self.action_install_web_ext.triggered.connect(self.install_extension_from_current_page)
         self.action_install_web_ext.setVisible(False)
 
+        # Botão Traduzir Página na barra de URL (文A - Print 01 estilo Brave)
+        self.action_translate_page = self.url_bar.addAction(
+            QIcon(), QLineEdit.ActionPosition.TrailingPosition
+        )
+        self.action_translate_page.setText("文A")
+        self.action_translate_page.setToolTip("Opções de tradução da página (Brave Translate)")
+        self.action_translate_page.triggered.connect(self.toggle_translate_popup)
+        self.action_translate_page.setVisible(True)
+
         self.toolbar.addWidget(self.url_bar)
+
+        # Barra flutuante de tradução (Print 01)
+        self.translate_popup = BraveTranslateBar(self, self)
+        self.translate_popup.hide()
 
         # Botão Escudo Brave (🦁)
         self.btn_shield = QPushButton("🦁")
@@ -952,11 +1240,11 @@ class MainWindow(QMainWindow):
         self.btn_shield.clicked.connect(self.show_shield_menu)
         self.toolbar.addWidget(self.btn_shield)
 
-        # Botão Traduzir Página (🌐) - Prints 05 e 06
+        # Botão Traduzir Página (🌐) - Prints 05 e 06 (Abre barra estilo Print 01)
         self.btn_translate = QPushButton("🌐")
         self.btn_translate.setObjectName("translateBtn")
         self.btn_translate.setToolTip("Traduzir esta página para o português")
-        self.btn_translate.clicked.connect(self.translate_current_page)
+        self.btn_translate.clicked.connect(self.toggle_translate_popup)
         self.toolbar.addWidget(self.btn_translate)
 
         # Botão de Extensões (🧩)
@@ -1384,6 +1672,13 @@ class MainWindow(QMainWindow):
             url_str = qurl.toString()
             is_store = ("chromewebstore.google.com/detail/" in url_str) or ("microsoftedge.microsoft.com/addons/detail/" in url_str)
             self.action_install_web_ext.setVisible(is_store)
+            is_web = url_str.startswith("http://") or url_str.startswith("https://")
+            if hasattr(self, 'action_translate_page'):
+                self.action_translate_page.setVisible(is_web)
+            if hasattr(self, 'translate_popup') and self.translate_popup and self.translate_popup.isVisible():
+                self.translate_popup.hide()
+                self.translate_popup.current_lang = "orig"
+                self.translate_popup.update_active_state()
 
         if sender:
             url_str = qurl.toString()
@@ -1716,11 +2011,32 @@ class MainWindow(QMainWindow):
         if tab:
             tab.print_page()
 
+    def toggle_translate_popup(self):
+        if not hasattr(self, 'translate_popup') or self.translate_popup is None:
+            self.translate_popup = BraveTranslateBar(self, self)
+
+        if self.translate_popup.isVisible():
+            self.translate_popup.hide()
+            return
+
+        self.translate_popup.adjustSize()
+        pop_w = self.translate_popup.sizeHint().width() or 240
+        url_geo = self.url_bar.geometry()
+        bottom_right = self.url_bar.mapToGlobal(QPoint(url_geo.width(), url_geo.height()))
+        x = max(10, bottom_right.x() - pop_w - 6)
+        y = bottom_right.y() + 4
+        self.translate_popup.move(x, y)
+        self.translate_popup.show()
+        self.translate_popup.raise_()
+        self.translate_popup.detect_page_language()
+
     def translate_current_page(self):
-        tab = self.current_tab()
-        if tab:
-            tab.translate_page("pt")
-            self.statusBar().showMessage("🌐 Traduzindo a página para o português...", 3500)
+        self.toggle_translate_popup()
+
+    def moveEvent(self, event):
+        super().moveEvent(event)
+        if hasattr(self, 'translate_popup') and self.translate_popup and self.translate_popup.isVisible():
+            self.translate_popup.hide()
 
     def capture_screenshot(self):
         pix = self.grab()

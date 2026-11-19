@@ -131,53 +131,76 @@ def install_extension_from_archive(file_path: str, core_profile=None) -> Tuple[b
     except Exception as e:
         return False, f"Falha ao instalar extensão: {str(e)}", None
 
-def download_and_install_crx(identifier_or_url: str, core_profile=None) -> Tuple[bool, str, Optional[Dict]]:
+def download_and_install_crx(identifier_or_url: str, core_profile=None, profile=None, **kwargs) -> Tuple[bool, str, Optional[Dict]]:
     """
-    Baixa uma extensão do Chrome Web Store usando protocolo oficial CRX3,
-    descompacta e registra automaticamente no NT-Browser.
+    Baixa uma extensão da Chrome Web Store ou Microsoft Edge Add-ons,
+    descompacta e registra automaticamente no perfil do NT-Browser.
     """
+    target_profile = core_profile or profile
     cleaned = identifier_or_url.strip()
     m = re.search(r'([a-p]{32})', cleaned)
     if not m:
-        return False, "ID de extensão inválido (deve conter 32 letras minúsculas ou link da Chrome Web Store).", None
+        return False, "ID de extensão não encontrado no link (deve conter 32 caracteres da Chrome Web Store ou Edge Addons).", None
     
     ext_id = m.group(1)
-    # Mapeia para ID moderno se necessário
     if ext_id in KNOWN_EXT_MAPPINGS:
         ext_id = KNOWN_EXT_MAPPINGS[ext_id]
 
-    query = urllib.parse.urlencode({
-        "response": "redirect",
-        "prodversion": "130.0.6723.70",
-        "acceptformat": "crx2,crx3",
-        "x": f"id={ext_id}&installsource=ondemand&uc"
-    })
-    crx_url = f"https://clients2.google.com/service/update2/crx?{query}"
-    
+    is_edge = ("microsoftedge.microsoft.com" in cleaned) or ("edge.microsoft.com" in cleaned)
+
+    # Prepara lista de endpoints oficiais com fallback inteligente
+    endpoints = []
+    if is_edge:
+        endpoints.append(("Edge", f"https://edge.microsoft.com/extensionwebstorebase/v1/crx?response=redirect&prod=edge&x=id%3D{ext_id}%26installsource%3Dondemand%26uc"))
+        endpoints.append(("Chrome", f"https://clients2.google.com/service/update2/crx?response=redirect&prodversion=131.0.6778.86&acceptformat=crx2,crx3&x=id%3D{ext_id}%26installsource%3Dondemand%26uc"))
+    else:
+        endpoints.append(("Chrome", f"https://clients2.google.com/service/update2/crx?response=redirect&prodversion=131.0.6778.86&acceptformat=crx2,crx3&x=id%3D{ext_id}%26installsource%3Dondemand%26uc"))
+        endpoints.append(("Edge", f"https://edge.microsoft.com/extensionwebstorebase/v1/crx?response=redirect&prod=edge&x=id%3D{ext_id}%26installsource%3Dondemand%26uc"))
+
+    temp_dir = os.path.join(EXTENSIONS_DIR, "_temp")
+    os.makedirs(temp_dir, exist_ok=True)
+    temp_crx = os.path.join(temp_dir, f"{ext_id}.crx")
+
+    downloaded = False
+    last_err = ""
+    import ssl
+    ctx = ssl.create_default_context()
+    ctx.check_hostname = False
+    ctx.verify_mode = ssl.CERT_NONE
+
+    for source_name, crx_url in endpoints:
+        headers = {
+            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 Edg/131.0.0.0",
+            "Referer": "https://microsoftedge.microsoft.com/" if source_name == "Edge" else "https://chromewebstore.google.com/"
+        }
+        try:
+            req = urllib.request.Request(crx_url, headers=headers)
+            with urllib.request.urlopen(req, context=ctx, timeout=35) as resp:
+                data = resp.read()
+                if len(data) > 1024:
+                    with open(temp_crx, "wb") as out_f:
+                        out_f.write(data)
+                    downloaded = True
+                    break
+                else:
+                    last_err = f"Pacote vazio recebido de {source_name}"
+        except Exception as e:
+            last_err = str(e)
+            continue
+
+    if not downloaded:
+        return False, f"Falha ao baixar extensão: {last_err}", None
+
     try:
-        req = urllib.request.Request(
-            crx_url,
-            headers={
-                "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36",
-                "Referer": "https://chromewebstore.google.com/"
-            }
-        )
-        temp_dir = os.path.join(EXTENSIONS_DIR, "_temp")
-        os.makedirs(temp_dir, exist_ok=True)
-        temp_crx = os.path.join(temp_dir, f"{ext_id}.crx")
-        
-        with urllib.request.urlopen(req, timeout=30) as resp, open(temp_crx, "wb") as out_f:
-            shutil.copyfileobj(resp, out_f)
-            
         success, msg, info = install_extension_from_archive(temp_crx, core_profile)
+    finally:
         try:
             if os.path.exists(temp_crx):
                 os.remove(temp_crx)
         except Exception:
             pass
-        return success, msg, info
-    except Exception as e:
-        return False, f"Erro ao baixar extensão: {str(e)}", None
+
+    return success, msg, info
 
 def install_extension_from_folder(folder_path: str, core_profile=None) -> Tuple[bool, str, Optional[Dict]]:
     """Instala uma extensão a partir de uma pasta com manifest.json."""

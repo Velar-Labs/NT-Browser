@@ -205,6 +205,11 @@ class SingleWebView(QWidget):
         except Exception as e:
             print(f"[Ext] Erro ao registrar extensoes no perfil: {e}")
 
+        try:
+            core.WebMessageReceived += self._on_web_message_received
+        except Exception as e:
+            print(f"[WV2] Erro ao registrar WebMessageReceived: {e}")
+
         # Mapeia a nova guia Material You (Prints 05, 06, 07, 08)
         import sys
         base_app_dir = getattr(sys, '_MEIPASS', os.path.dirname(os.path.abspath(__file__)))
@@ -307,8 +312,47 @@ class SingleWebView(QWidget):
                 if cur_url and not cur_url.startswith("file://"):
                     from history_manager import get_history_manager
                     get_history_manager().add_visit(cur_url, self._current_title or cur_url)
+                if ("chromewebstore.google.com/detail/" in cur_url) or ("microsoftedge.microsoft.com/addons/detail/" in cur_url):
+                    banner_js = """
+                    (function() {
+                        if (document.getElementById('__nt_ext_install_banner')) return;
+                        var btn = document.createElement('button');
+                        btn.id = '__nt_ext_install_banner';
+                        btn.innerHTML = '📥 Instalar no NT-Browser';
+                        btn.style.cssText = 'position:fixed;bottom:28px;right:28px;z-index:2147483647;background:linear-gradient(135deg,#9333ea,#7c3aed);color:#ffffff;font-size:14px;font-weight:bold;font-family:Segoe UI,sans-serif;padding:14px 22px;border-radius:12px;border:1px solid #c084fc;box-shadow:0 12px 30px rgba(0,0,0,0.5);cursor:pointer;display:flex;align-items:center;gap:8px;transition:all 0.2s;';
+                        btn.onmouseover = function() { btn.style.transform = 'scale(1.05)'; };
+                        btn.onmouseout = function() { btn.style.transform = 'scale(1.0)'; };
+                        btn.onclick = function() {
+                            btn.innerHTML = '⏳ Baixando e Instalando...';
+                            btn.style.opacity = '0.7';
+                            window.chrome.webview.postMessage(JSON.stringify({action: 'install_current_extension', url: window.location.href}));
+                        };
+                        document.body.appendChild(btn);
+                    })();
+                    """
+                    self.runJavaScript(banner_js)
         except Exception:
             pass
+
+    def _on_web_message_received(self, sender, args):
+        try:
+            raw = str(args.TryGetWebMessageAsString() or args.WebMessageAsJson or "")
+            if not raw:
+                return
+            import json
+            data = json.loads(raw)
+            if data.get("action") == "install_current_extension":
+                url = data.get("url") or str(self.wv.Source)
+                from extension_manager import download_and_install_crx, get_extension_manager
+                profile = self.wv.CoreWebView2.Profile
+                success, msg, info = download_and_install_crx(url, profile)
+                if success:
+                    get_extension_manager().reload_extensions_in_profile()
+                    self.runJavaScript("alert('Extensão instalada e ativada com sucesso no NT-Browser!'); var b=document.getElementById('__nt_ext_install_banner'); if(b) b.innerHTML='✓ Instalado';")
+                else:
+                    self.runJavaScript(f"alert('Falha ao instalar: {msg}'); var b=document.getElementById('__nt_ext_install_banner'); if(b) b.innerHTML='📥 Tentar Novamente';")
+        except Exception as e:
+            print(f"[WV2] Erro mensagem web: {e}")
 
     def _on_source_changed(self, sender, args):
         current_url = str(self.wv.Source)
@@ -451,7 +495,7 @@ class SingleWebView(QWidget):
             print(f"[WV2] Erro menu de contexto de tradução: {e}")
 
     def translate_page(self, to_lang: str = "pt"):
-        """Traduz a página aberta no navegador para o idioma indicado (padrão: português)."""
+        """Traduz a página aberta para o idioma desejado usando motor de tradução DOM de alta velocidade."""
         try:
             if not self._init_done or not self.wv.CoreWebView2:
                 return
@@ -461,57 +505,118 @@ class SingleWebView(QWidget):
 
             js = f"""
             (function() {{
-                var combo = document.querySelector('.goog-te-combo');
-                if (combo) {{
-                    combo.value = '{to_lang}';
-                    combo.dispatchEvent(new Event('change'));
+                if (window.__nt_translating) return;
+                window.__nt_translating = true;
+
+                if (window.__nt_translated_data && window.__nt_translated_data.length > 0) {{
+                    window.__nt_translated_data.forEach(function(item) {{
+                        if (item.node && item.trans) {{
+                            item.node.nodeValue = item.trans;
+                        }}
+                    }});
+                    window.__nt_page_translated = true;
+                    window.__nt_translating = false;
                     return;
                 }}
 
-                if (window.__nt_translating_active) return;
-                window.__nt_translating_active = true;
-
-                var s = document.createElement('script');
-                s.src = 'https://translate.google.com/translate_a/element.js?cb=__ntTranslateInit';
-                document.head.appendChild(s);
-
-                window.__ntTranslateInit = function() {{
-                    try {{
-                        new google.translate.TranslateElement({{
-                            pageLanguage: 'auto',
-                            includedLanguages: 'pt,en,es,fr,de,it,zh-CN,ja',
-                            autoDisplay: true
-                        }}, '__nt_trans_container');
-
-                        var tries = 0;
-                        var timer = setInterval(function() {{
-                            tries++;
-                            var el = document.querySelector('.goog-te-combo');
-                            if (el) {{
-                                clearInterval(timer);
-                                el.value = '{to_lang}';
-                                el.dispatchEvent(new Event('change'));
+                var walker = document.createTreeWalker(
+                    document.body,
+                    NodeFilter.SHOW_TEXT,
+                    {{
+                        acceptNode: function(node) {{
+                            if (!node || !node.nodeValue || !node.nodeValue.trim()) return NodeFilter.FILTER_REJECT;
+                            var p = node.parentElement;
+                            if (!p) return NodeFilter.FILTER_REJECT;
+                            var tag = p.tagName.toUpperCase();
+                            if (['SCRIPT','STYLE','NOSCRIPT','CODE','PRE','TEXTAREA','SVG'].indexOf(tag) !== -1) {{
+                                return NodeFilter.FILTER_REJECT;
                             }}
-                            if (tries > 25) clearInterval(timer);
-                        }}, 200);
-                    }} catch(e) {{
-                        console.error("Erro tradutor init:", e);
+                            return NodeFilter.FILTER_ACCEPT;
+                        }}
                     }}
-                }};
+                );
 
-                var banner = document.getElementById('__nt_trans_container');
-                if (!banner) {{
-                    banner = document.createElement('div');
-                    banner.id = '__nt_trans_container';
-                    banner.style.cssText = 'position:fixed;top:14px;right:16px;z-index:2147483647;background:#ffffff;color:#0f172a;padding:8px 14px;border-radius:10px;box-shadow:0 10px 25px rgba(0,0,0,0.35);font-family:Segoe UI,sans-serif;font-size:12px;display:flex;align-items:center;gap:8px;border:1px solid #cbd5e1;';
-                    banner.innerHTML = '<span style="font-weight:bold;color:#2563eb;">🌐 NT-Tradutor:</span> ';
-                    document.body.appendChild(banner);
+                var items = [];
+                var node;
+                while ((node = walker.nextNode())) {{
+                    var val = node.nodeValue.trim();
+                    if (val.length > 1 && !/^[0-9\\s.,:\\/\\\\\\-_=+*&^%$#@!()\\[\\]{{}}|<>?]+$/.test(val)) {{
+                        items.push({{ node: node, orig: node.nodeValue, text: val }});
+                    }}
                 }}
+
+                window.__nt_translated_data = items;
+                if (items.length === 0) {{
+                    window.__nt_translating = false;
+                    return;
+                }}
+
+                var batchSize = 25;
+                var batches = [];
+                for (var i = 0; i < items.length; i += batchSize) {{
+                    batches.push(items.slice(i, i + batchSize));
+                }}
+
+                function processBatch(bIdx) {{
+                    if (bIdx >= batches.length) {{
+                        window.__nt_page_translated = true;
+                        window.__nt_translating = false;
+                        return;
+                    }}
+                    var curBatch = batches[bIdx];
+                    var joined = curBatch.map(function(item) {{ return item.text; }}).join('\\n---NT_SEP---\\n');
+                    var url = 'https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl={to_lang}&dt=t&q=' + encodeURIComponent(joined);
+
+                    fetch(url)
+                        .then(function(res) {{ return res.json(); }})
+                        .then(function(data) {{
+                            if (data && data[0]) {{
+                                var full = '';
+                                data[0].forEach(function(p) {{ if (p[0]) full += p[0]; }});
+                                var parts = full.split('---NT_SEP---');
+                                for (var j = 0; j < curBatch.length; j++) {{
+                                    if (parts[j]) {{
+                                        var tr = parts[j].trim();
+                                        curBatch[j].trans = tr;
+                                        curBatch[j].node.nodeValue = curBatch[j].orig.replace(curBatch[j].text, tr);
+                                    }}
+                                }}
+                            }}
+                            processBatch(bIdx + 1);
+                        }})
+                        .catch(function(err) {{
+                            processBatch(bIdx + 1);
+                        }});
+                }}
+
+                processBatch(0);
             }})();
             """
             self.wv.CoreWebView2.ExecuteScriptAsync(js)
         except Exception as e:
             print(f"[Translate] Erro: {e}")
+
+    def revert_translation(self):
+        """Restaura o idioma original da página."""
+        try:
+            if not self._init_done or not self.wv.CoreWebView2:
+                return
+            js = """
+            (function() {
+                if (window.__nt_translated_data && window.__nt_translated_data.length > 0) {
+                    window.__nt_translated_data.forEach(function(item) {
+                        if (item.node && item.orig !== undefined) {
+                            item.node.nodeValue = item.orig;
+                        }
+                    });
+                }
+                window.__nt_page_translated = false;
+                window.__nt_translating = false;
+            })();
+            """
+            self.wv.CoreWebView2.ExecuteScriptAsync(js)
+        except Exception as e:
+            print(f"[Translate] Erro reverter: {e}")
 
     def runJavaScript(self, script: str):
         try:
@@ -761,6 +866,11 @@ class BrowserTab(QWidget):
         """Traduz a visualização ativa para o idioma selecionado."""
         if self.active_view:
             self.active_view.translate_page(to_lang)
+
+    def revert_translation(self):
+        """Restaura o idioma original da página na visualização ativa."""
+        if self.active_view:
+            self.active_view.revert_translation()
 
     def freeze_inactive(self):
         """Pausa vídeos em segundo plano e reduz prioridade de memória para liberar RAM."""
